@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Linux Task Killer
+GenericName=GUI Task Manager and Process Killer
+Comment=Inspect, pause, renice, and safely kill running tasks with confirmation
+Exec=kill-task
+Icon=io.github.ahmedbakr78.TaskKiller
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;kill;process;monitor;pid;app;memory;cpu;
+StartupNotify=true

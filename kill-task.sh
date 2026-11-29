@@ -1,32 +1,68 @@
 #!/usr/bin/env bash
-# GUI Task Killer for Linux desktops (Zorin OS / GNOME / GTK3 with Zenity fallback).
-# Lists running user apps and processes, and always asks for confirmation before killing.
+# Linux Task Killer v2.0.0 — Fast GUI Task Manager & Process Killer
+# Supports GTK 3 (Apps / All Processes / Process Tree, White & Dark themes,
+# live telemetry, checkbox multi-selector, pause/resume, renice, kill tree,
+# process inspector, CSV/JSON export, desktop notifications, optional tray)
+# with automatic Zenity checklist fallback.
 
 set -u
+
+APP_VERSION="2.0.0"
 
 usage() {
     cat <<'EOF'
 Usage: kill-task.sh [OPTIONS]
 
-Launch a GUI to inspect and kill running application tasks with confirmation.
+Launch a fast GUI to inspect, manage, and safely kill running tasks.
 
 Options:
-  --all       Start in "All Processes" view instead of grouped "Apps" view
-  --zenity    Use the lightweight Zenity dialog interface instead of GTK3
-  -h, --help  Show this help message and exit
+  --apps                 Start in "Apps" (grouped) view (default)
+  --all                  Start in "All Processes" view
+  --tree                 Start in hierarchical "Tree" view
+  --theme=MODE           Set theme: light (white), dark, or system
+  --tray                 Enable system tray indicator icon (if supported)
+  --zenity               Use the lightweight Zenity checklist fallback
+  -v, --version          Show version and exit
+  -h, --help             Show this help message and exit
 EOF
 }
 
-START_ALL=0
+START_VIEW=""
+START_THEME=""
+ENABLE_TRAY=0
 FORCE_ZENITY=0
 
 for arg in "$@"; do
     case "$arg" in
+        --apps)
+            START_VIEW="apps"
+            ;;
         --all)
-            START_ALL=1
+            START_VIEW="all"
+            ;;
+        --tree)
+            START_VIEW="tree"
+            ;;
+        --theme=*)
+            START_THEME="${arg#--theme=}"
+            case "$START_THEME" in
+                white) START_THEME="light" ;;
+                light|dark|system) ;;
+                *)
+                    echo "Invalid theme: $START_THEME (use light, dark, or system)" >&2
+                    exit 2
+                    ;;
+            esac
+            ;;
+        --tray)
+            ENABLE_TRAY=1
             ;;
         --zenity)
             FORCE_ZENITY=1
+            ;;
+        -v|--version)
+            echo "Linux Task Killer ${APP_VERSION}"
+            exit 0
             ;;
         -h|--help)
             usage
@@ -84,7 +120,7 @@ run_zenity_fallback() {
         selection=$(
             zenity --list \
                 --checklist \
-                --title="Task Killer" \
+                --title="Task Killer v${APP_VERSION}" \
                 --text="Check one or more tasks to kill (sorted by memory):" \
                 --column="Select" \
                 --column="PID" \
@@ -98,7 +134,7 @@ run_zenity_fallback() {
                 --ok-label="Kill Selected..." \
                 --cancel-label="Close" \
                 --width=880 \
-                --height=540 \
+                --height=560 \
                 "${rows[@]}" 2>/dev/null
         )
         rc=$?
@@ -127,7 +163,7 @@ run_zenity_fallback() {
                 --ok-label="Kill (SIGTERM)" \
                 --extra-button="Force Kill (SIGKILL)" \
                 --cancel-label="Cancel" \
-                --width=440 2>/dev/null
+                --width=460 2>/dev/null
         )
         q_rc=$?
 
@@ -159,14 +195,20 @@ run_zenity_fallback() {
 
 if [[ "$FORCE_ZENITY" -eq 0 ]] && command -v python3 >/dev/null 2>&1 && \
    python3 -c "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk" >/dev/null 2>&1; then
-    export TASK_KILLER_START_ALL="$START_ALL"
+    export TASK_KILLER_VERSION="$APP_VERSION"
+    export TASK_KILLER_START_VIEW="$START_VIEW"
+    export TASK_KILLER_START_THEME="$START_THEME"
+    export TASK_KILLER_TRAY="$ENABLE_TRAY"
     exec python3 - "$@" <<'PYEOF'
+import csv
+import json
 import os
 import re
 import signal
 import subprocess
+from collections import deque
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Set, Tuple
+from typing import Deque, Dict, List, Optional, Sequence, Set, Tuple
 
 import gi
 
@@ -174,14 +216,33 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
-# Generic interpreters/wrappers that should not override app name matching by executable.
+try:
+    gi.require_version("Notify", "0.7")
+    from gi.repository import Notify
+    HAS_NOTIFY = True
+except Exception:
+    Notify = None
+    HAS_NOTIFY = False
+
+try:
+    gi.require_version("AyatanaAppIndicator3", "0.1")
+    from gi.repository import AyatanaAppIndicator3 as AppIndicator3
+    HAS_TRAY = True
+except Exception:
+    AppIndicator3 = None
+    HAS_TRAY = False
+
+APP_VERSION = os.environ.get("TASK_KILLER_VERSION", "2.0.0")
+XDG_CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+CONFIG_DIR = os.path.join(XDG_CONFIG_HOME, "linux-task-killer")
+SETTINGS_PATH = os.path.join(CONFIG_DIR, "settings.json")
+
 GENERIC_EXECUTABLES = {
     "sh", "bash", "dash", "zsh", "fish", "env", "python", "python3", "python2",
     "perl", "ruby", "node", "nodejs", "java", "gjs", "flatpak", "bwrap",
     "xdg-open", "gio", "pkexec", "sudo",
 }
 
-# Core session/system processes where killing can terminate the desktop session or audio.
 CRITICAL_NAMES = {
     "systemd", "(sd-pam)", "gnome-shell", "gnome-session-binary",
     "gnome-session-ctl", "gdm-wayland-session", "gdm-x-session",
@@ -189,7 +250,6 @@ CRITICAL_NAMES = {
     "wireplumber", "xwayland", "mutter-x11-frames", "gnome-keyring-daemon",
 }
 
-# Low-level session plumbing hidden in the default "Apps" view (still visible in "All Processes").
 INFRA_NAMES = CRITICAL_NAMES | {
     "at-spi-bus-launcher", "at-spi2-registryd", "dconf-service",
     "evolution-addressbook-factory", "evolution-calendar-factory",
@@ -203,24 +263,339 @@ INFRA_NAMES = CRITICAL_NAMES | {
     "bwrap",
 }
 
-INFRA_PREFIXES = (
-    "gvfs",
-    "gsd-",
-    "xdg-desktop-portal",
-    "at-spi",
-)
-
+INFRA_PREFIXES = ("gvfs", "gsd-", "xdg-desktop-portal", "at-spi")
 INTERACTIVE_SHELLS = {"bash", "zsh", "fish", "sh", "dash"}
+
+STATE_LABELS = {
+    "R": "Running",
+    "S": "Sleeping",
+    "I": "Idle",
+    "D": "Disk I/O",
+    "T": "Paused",
+    "t": "Tracing",
+    "Z": "Zombie",
+    "X": "Dead",
+}
+
+LIGHT_CSS = b"""
+window, dialog, messagedialog {
+    background-color: #f8fafc;
+    color: #0f172a;
+}
+headerbar {
+    background-color: #ffffff;
+    background-image: none;
+    color: #0f172a;
+    border-bottom: 1px solid #cbd5e1;
+}
+headerbar .title { color: #0f172a; font-weight: bold; }
+headerbar .subtitle { color: #64748b; }
+headerbar button, .toolbar-box button, actionbar button {
+    background-color: #ffffff;
+    background-image: none;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+}
+headerbar button:hover, .toolbar-box button:hover, actionbar button:hover {
+    background-color: #f1f5f9;
+}
+headerbar button:checked, .toolbar-box button:checked, .linked > button:checked {
+    background-color: #2563eb;
+    color: #ffffff;
+    border-color: #1d4ed8;
+}
+.telemetry-bar {
+    background-color: #eef2f7;
+    border-bottom: 1px solid #cbd5e1;
+    padding: 6px 12px;
+}
+.telemetry-label { color: #1e293b; font-size: 12px; }
+.toolbar-box {
+    background-color: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+}
+entry {
+    background-color: #ffffff;
+    background-image: none;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+}
+treeview.view {
+    background-color: #ffffff;
+    color: #0f172a;
+}
+treeview.view:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+treeview.view header button {
+    background-color: #f1f5f9;
+    background-image: none;
+    color: #334155;
+    border-bottom: 1px solid #cbd5e1;
+    border-right: 1px solid #e2e8f0;
+}
+.inspector-card {
+    background-color: #f1f5f9;
+    border-top: 1px solid #cbd5e1;
+    padding: 8px 12px;
+}
+.inspector-title { color: #0f172a; font-weight: bold; }
+.inspector-meta { color: #475569; }
+actionbar, actionbar > revealer > box {
+    background-color: #ffffff;
+    background-image: none;
+    color: #0f172a;
+    border-top: 1px solid #cbd5e1;
+}
+popover, popover.background, menu, menuitem {
+    background-color: #ffffff;
+    color: #0f172a;
+}
+menuitem:hover {
+    background-color: #dbeafe;
+    color: #1e3a8a;
+}
+button.destructive-action {
+    background-color: #dc2626;
+    background-image: none;
+    color: #ffffff;
+    border-color: #b91c1c;
+}
+button.destructive-action:hover {
+    background-color: #b91c1c;
+}
+button.destructive-action:disabled {
+    background-color: #fecaca;
+    color: #ffffff;
+    border-color: #fca5a5;
+}
+button.suggested-action {
+    background-color: #2563eb;
+    background-image: none;
+    color: #ffffff;
+    border-color: #1d4ed8;
+}
+progressbar trough {
+    background-color: #cbd5e1;
+    min-height: 7px;
+    border-radius: 4px;
+}
+progressbar progress {
+    background-color: #2563eb;
+    min-height: 7px;
+    border-radius: 4px;
+}
+.feature-card {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+"""
+
+DARK_CSS = b"""
+window, dialog, messagedialog {
+    background-color: #0d1117;
+    color: #f0f6fc;
+}
+headerbar {
+    background-color: #161b22;
+    background-image: none;
+    color: #f0f6fc;
+    border-bottom: 1px solid #30363d;
+}
+headerbar .title { color: #f0f6fc; font-weight: bold; }
+headerbar .subtitle { color: #8b949e; }
+headerbar button, .toolbar-box button, actionbar button {
+    background-color: #21262d;
+    background-image: none;
+    color: #f0f6fc;
+    border: 1px solid #30363d;
+}
+headerbar button:hover, .toolbar-box button:hover, actionbar button:hover {
+    background-color: #30363d;
+}
+headerbar button:checked, .toolbar-box button:checked, .linked > button:checked {
+    background-color: #1f6feb;
+    color: #ffffff;
+    border-color: #388bfd;
+}
+.telemetry-bar {
+    background-color: #121822;
+    border-bottom: 1px solid #30363d;
+    padding: 6px 12px;
+}
+.telemetry-label { color: #c9d1d9; font-size: 12px; }
+.toolbar-box {
+    background-color: #0d1117;
+    border-bottom: 1px solid #21262d;
+}
+entry {
+    background-color: #161b22;
+    background-image: none;
+    color: #f0f6fc;
+    border: 1px solid #30363d;
+}
+treeview.view {
+    background-color: #0d1117;
+    color: #e6edf3;
+}
+treeview.view:selected {
+    background-color: #1f6feb;
+    color: #ffffff;
+}
+treeview.view header button {
+    background-color: #161b22;
+    background-image: none;
+    color: #8b949e;
+    border-bottom: 1px solid #30363d;
+    border-right: 1px solid #21262d;
+}
+.inspector-card {
+    background-color: #161b22;
+    border-top: 1px solid #30363d;
+    padding: 8px 12px;
+}
+.inspector-title { color: #f0f6fc; font-weight: bold; }
+.inspector-meta { color: #8b949e; }
+actionbar, actionbar > revealer > box {
+    background-color: #161b22;
+    background-image: none;
+    color: #f0f6fc;
+    border-top: 1px solid #30363d;
+}
+popover, popover.background, menu, menuitem {
+    background-color: #161b22;
+    color: #f0f6fc;
+}
+menuitem:hover {
+    background-color: #1f6feb;
+    color: #ffffff;
+}
+button.destructive-action {
+    background-color: #da3633;
+    background-image: none;
+    color: #ffffff;
+    border-color: #f85149;
+}
+button.destructive-action:hover {
+    background-color: #b62324;
+}
+button.destructive-action:disabled {
+    background-color: #3d1d20;
+    color: #8b949e;
+    border-color: #4c2326;
+}
+button.suggested-action {
+    background-color: #1f6feb;
+    background-image: none;
+    color: #ffffff;
+    border-color: #388bfd;
+}
+progressbar trough {
+    background-color: #21262d;
+    min-height: 7px;
+    border-radius: 4px;
+}
+progressbar progress {
+    background-color: #38bdf8;
+    min-height: 7px;
+    border-radius: 4px;
+}
+.feature-card {
+    background-color: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+"""
+
+FEATURE_CATEGORIES = [
+    (
+        "Dual Theme Engine (White & Dark)",
+        "Switch effortlessly between crisp White (Light) Mode, Obsidian Dark Mode, or System Desktop theme via the HeaderBar toggle or Ctrl+T. Theme preference persists automatically.",
+    ),
+    (
+        "Ultra-Fast Native /proc Engine",
+        "Reads /proc/stat, /proc/meminfo, and /proc/<pid> directly in Python with (pid, starttime) metadata caching — refreshes 100+ tasks in milliseconds without spawning ps.",
+    ),
+    (
+        "Three Smart View Modes (Apps / All / Tree)",
+        "Apps groups multi-process desktop & Flatpak/Snap apps via systemd cgroups; All shows every individual user PID; Tree renders expandable parent-child hierarchies.",
+    ),
+    (
+        "Checkbox Multi-Selector + Quick Filters",
+        "Check individual rows, toggle all visible matches via header checkbox or Ctrl+A, press Space on highlighted rows, and filter by High CPU (>=5%), High RAM (>=100 MB), or Paused/Zombie.",
+    ),
+    (
+        "Live System Telemetry & CPU Sparkline",
+        "Real-time Cairo CPU usage curve, RAM & Swap progress bars, system load average, core count, and configurable refresh intervals (1s Turbo, 2s, 3s, 5s, or Paused).",
+    ),
+    (
+        "Process Control Power Actions",
+        "Pause (SIGSTOP) and Resume (SIGCONT) heavy tasks without losing state, Kill Process Tree recursively, adjust CPU priority (Renice), copy PID/command, or open executable folder.",
+    ),
+    (
+        "Process Inspector & Snapshot Export",
+        "Toggle the Inspector Drawer for full PPID/PGID/threads/nice/uptime/cgroup details, and export your live process snapshot to CSV or JSON.",
+    ),
+    (
+        "Mandatory Confirmation & Safeguards",
+        "Never kills silently: Cancel is focused by default, ancestor & core session processes show warnings, SIGTERM targets root PIDs first, and frozen survivors prompt Force Kill after 1.3s.",
+    ),
+]
+
+SHORTCUTS_LIST = [
+    ("Ctrl+F", "Focus live search box"),
+    ("Ctrl+A", "Select all visible rows"),
+    ("Ctrl+T", "Cycle White / Dark / System theme"),
+    ("Ctrl+I", "Toggle Process Inspector panel"),
+    ("Space", "Toggle checkboxes on highlighted rows"),
+    ("Delete", "Open Kill confirmation dialog"),
+    ("F5 / Ctrl+R", "Refresh process list immediately"),
+    ("Esc", "Clear search box"),
+]
+
+
+@dataclass
+class SystemTelemetry:
+    cpu_percent: float
+    mem_used_kb: int
+    mem_total_kb: int
+    swap_used_kb: int
+    swap_total_kb: int
+    load_1m: float
+    ncpus: int
+
+
+@dataclass
+class StaticProcMeta:
+    comm: str
+    exe_path: str
+    name: str
+    cmd: str
+    app_id: Optional[str]
+    display_name: str
+    icon_name: str
+    is_critical: bool
+    is_infra: bool
 
 
 @dataclass
 class ProcessInfo:
     pid: int
     ppid: int
+    pgrp: int
+    state: str
     cpu: float
     rss_kb: int
+    threads: int
+    nice: int
+    uptime_sec: float
     name: str
     cmd: str
+    exe_path: str
     app_id: Optional[str]
     display_name: str
     icon_name: str
@@ -235,11 +610,19 @@ class TaskRow:
     name: str
     subtitle: str
     main_pid: int
+    ppid: int
+    pgrp: int
+    state: str
     pids: Tuple[int, ...]
     root_pids: Tuple[int, ...]
     cpu: float
     rss_kb: int
+    threads: int
+    nice: int
+    uptime_sec: float
     cmd: str
+    exe_path: str
+    app_id: Optional[str]
     icon_name: str
     is_critical: bool
     is_ancestor: bool
@@ -258,7 +641,7 @@ def parse_cgroup_app(cgroup_text: str) -> Optional[str]:
     if not last.endswith(".scope"):
         return None
 
-    stem = last[:-6]  # strip .scope
+    stem = last[:-6]
     for prefix in ("app-flatpak-", "app-gnome-", "app-"):
         if stem.startswith(prefix):
             body = re.sub(r"-\d+$", "", stem[len(prefix):])
@@ -282,22 +665,51 @@ def format_memory(rss_kb: int) -> str:
     return f"{mb / 1024.0:.2f} GB"
 
 
-def _read_proc_text(path: str) -> str:
-    with open(path, "r", encoding="utf-8", errors="replace") as fh:
-        return fh.read().strip()
+def format_duration(seconds: float) -> str:
+    """Format process runtime nicely (e.g. 42s, 14m 05s, 3h 12m, 2d 5h)."""
+    sec = max(0, int(seconds))
+    if sec < 60:
+        return f"{sec}s"
+    mins, s = divmod(sec, 60)
+    if mins < 60:
+        return f"{mins}m {s:02d}s"
+    hrs, m = divmod(mins, 60)
+    if hrs < 24:
+        return f"{hrs}h {m:02d}m"
+    days, h = divmod(hrs, 24)
+    return f"{days}d {h}h"
 
 
-def _read_proc_cmdline(pid: int) -> List[str]:
-    with open(f"/proc/{pid}/cmdline", "rb") as fh:
-        raw = fh.read()
-    if not raw:
-        return []
-    parts = [p.decode("utf-8", errors="replace") for p in raw.split(b"\x00") if p]
-    return parts
+def load_settings() -> Dict[str, object]:
+    defaults: Dict[str, object] = {
+        "theme": "system",
+        "view": "apps",
+        "refresh_sec": 3,
+        "inspector": False,
+        "telemetry": True,
+        "notify_kill": True,
+    }
+    try:
+        with open(SETTINGS_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            defaults.update(data)
+    except Exception:
+        pass
+    return defaults
+
+
+def save_settings(data: Dict[str, object]) -> None:
+    try:
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        with open(SETTINGS_PATH, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2)
+    except Exception:
+        pass
 
 
 class DesktopIndex:
-    """Maps app IDs and executable names to friendly display names and theme icons."""
+    """Maps app IDs and executable names to friendly display names and cached icons."""
 
     def __init__(self) -> None:
         self.by_id: Dict[str, Gio.AppInfo] = {}
@@ -369,51 +781,89 @@ class DesktopIndex:
         return pixbuf
 
 
-def collect_processes(desktop_index: DesktopIndex) -> List[ProcessInfo]:
-    """Collect running processes owned by the current user via ps + /proc."""
-    uid = os.getuid()
-    self_pid = os.getpid()
+class ProcSampler:
+    """High-speed pure-/proc telemetry & process sampler with metadata caching."""
 
-    try:
-        ps_out = subprocess.check_output(
-            ["ps", "-u", str(uid), "-o", "pid=,ppid=,pcpu=,rss="],
-            text=True,
+    def __init__(self, desktop_index: DesktopIndex) -> None:
+        self.desktop_index = desktop_index
+        self.uid = os.getuid()
+        self.self_pid = os.getpid()
+        self.ncpus = os.cpu_count() or 1
+        self.clk_tck = os.sysconf(os.sysconf_names["SC_CLK_TCK"])
+        self.page_size_kb = os.sysconf("SC_PAGE_SIZE") // 1024
+
+        self._prev_total_jiffies: Optional[int] = None
+        self._prev_idle_jiffies: Optional[int] = None
+        self._prev_proc_ticks: Dict[Tuple[int, int], int] = {}
+        self._meta_cache: Dict[Tuple[int, int], StaticProcMeta] = {}
+
+    def _read_system_counters(self) -> Tuple[float, int, float, SystemTelemetry]:
+        with open("/proc/stat", "r", encoding="utf-8") as fh:
+            cpu_vals = [int(x) for x in fh.readline().split()[1:]]
+        total_jiffies = sum(cpu_vals)
+        idle_jiffies = cpu_vals[3] + (cpu_vals[4] if len(cpu_vals) > 4 else 0)
+
+        sys_cpu = 0.0
+        if self._prev_total_jiffies is not None and self._prev_idle_jiffies is not None:
+            dt = total_jiffies - self._prev_total_jiffies
+            di = idle_jiffies - self._prev_idle_jiffies
+            if dt > 0:
+                sys_cpu = max(0.0, min(100.0, 100.0 * (dt - di) / dt))
+
+        delta_total = (
+            total_jiffies - self._prev_total_jiffies
+            if self._prev_total_jiffies is not None
+            else 0
         )
-    except Exception:
-        return []
+        self._prev_total_jiffies = total_jiffies
+        self._prev_idle_jiffies = idle_jiffies
 
-    raw_rows: List[Tuple[int, int, float, int]] = []
-    ppid_map: Dict[int, int] = {}
-    for line in ps_out.splitlines():
-        parts = line.split()
-        if len(parts) != 4:
-            continue
+        with open("/proc/uptime", "r", encoding="utf-8") as fh:
+            uptime_sec = float(fh.read().split()[0])
+
+        mem_info: Dict[str, int] = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for line in fh:
+                key, rest = line.split(":", 1)
+                mem_info[key] = int(rest.strip().split()[0])
+
+        mem_total = mem_info.get("MemTotal", 0)
+        mem_avail = mem_info.get("MemAvailable", mem_info.get("MemFree", 0))
+        swap_total = mem_info.get("SwapTotal", 0)
+        swap_free = mem_info.get("SwapFree", 0)
+
+        with open("/proc/loadavg", "r", encoding="utf-8") as fh:
+            load_1m = float(fh.read().split()[0])
+
+        telemetry = SystemTelemetry(
+            cpu_percent=sys_cpu,
+            mem_used_kb=max(0, mem_total - mem_avail),
+            mem_total_kb=mem_total,
+            swap_used_kb=max(0, swap_total - swap_free),
+            swap_total_kb=swap_total,
+            load_1m=load_1m,
+            ncpus=self.ncpus,
+        )
+        return uptime_sec, delta_total, sys_cpu, telemetry
+
+    def _build_static_meta(self, pid: int, comm: str) -> StaticProcMeta:
         try:
-            pid = int(parts[0])
-            ppid = int(parts[1])
-            cpu = float(parts[2])
-            rss_kb = int(parts[3])
-        except ValueError:
-            continue
-        ppid_map[pid] = ppid
-        raw_rows.append((pid, ppid, cpu, rss_kb))
-
-    ancestors: Set[int] = set()
-    cur = ppid_map.get(self_pid, 0)
-    while cur > 1 and cur not in ancestors:
-        ancestors.add(cur)
-        cur = ppid_map.get(cur, 0)
-
-    procs: List[ProcessInfo] = []
-    for pid, ppid, cpu, rss_kb in raw_rows:
-        if pid == self_pid:
-            continue
-        try:
-            comm = _read_proc_text(f"/proc/{pid}/comm")
-            cmdline = _read_proc_cmdline(pid)
-            cgroup = _read_proc_text(f"/proc/{pid}/cgroup")
+            with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                raw_cmd = fh.read()
+            cmdline = [p.decode("utf-8", errors="replace") for p in raw_cmd.split(b"\x00") if p]
         except (FileNotFoundError, ProcessLookupError, PermissionError):
-            continue
+            cmdline = []
+
+        try:
+            with open(f"/proc/{pid}/cgroup", "r", encoding="utf-8", errors="replace") as fh:
+                cgroup = fh.read().strip()
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            cgroup = ""
+
+        try:
+            exe_path = os.readlink(f"/proc/{pid}/exe")
+        except OSError:
+            exe_path = cmdline[0] if cmdline else ""
 
         cmd_str = " ".join(cmdline) if cmdline else f"[{comm}]"
         exe_base = os.path.basename(cmdline[0]) if cmdline else comm
@@ -422,23 +872,17 @@ def collect_processes(desktop_index: DesktopIndex) -> List[ProcessInfo]:
 
         proc_name = exe_base or comm
         if proc_name.lower() in GENERIC_EXECUTABLES and len(cmdline) >= 2:
-            # Find the first non-flag script/module argument for readable task naming.
             for arg in cmdline[1:]:
                 if not arg.startswith("-") and ("/" in arg or arg.endswith((".py", ".js", ".sh", ".mjs"))):
                     proc_name = os.path.basename(arg)
                     break
 
         app_id = parse_cgroup_app(cgroup)
-        display_name, icon_name = desktop_index.resolve(app_id, proc_name)
+        display_name, icon_name = self.desktop_index.resolve(app_id, proc_name)
 
         lower_comm = comm.lower()
         lower_exe = exe_base.lower()
-        is_ancestor = pid in ancestors
-        is_critical = (
-            is_ancestor
-            or lower_comm in CRITICAL_NAMES
-            or lower_exe in CRITICAL_NAMES
-        )
+        is_critical = lower_comm in CRITICAL_NAMES or lower_exe in CRITICAL_NAMES
 
         is_gnome_shell_gjs = (
             lower_exe == "gjs"
@@ -457,87 +901,280 @@ def collect_processes(desktop_index: DesktopIndex) -> List[ProcessInfo]:
             or lower_comm.startswith(INFRA_PREFIXES)
             or lower_exe.startswith(INFRA_PREFIXES)
         )
-
-        # Hide background systemd scopes that are explicitly gnome-session plumbing.
         if app_id and (app_id.startswith("org.gnome.SettingsDaemon") or app_id.startswith("at-spi")):
             is_infra = True
 
-        procs.append(
-            ProcessInfo(
-                pid=pid,
-                ppid=ppid,
-                cpu=cpu,
-                rss_kb=rss_kb,
-                name=proc_name,
-                cmd=cmd_str,
-                app_id=app_id,
-                display_name=display_name,
-                icon_name=icon_name,
-                is_critical=is_critical,
-                is_infra=is_infra,
-                is_ancestor=is_ancestor,
-            )
+        return StaticProcMeta(
+            comm=comm,
+            exe_path=exe_path,
+            name=proc_name,
+            cmd=cmd_str,
+            app_id=app_id,
+            display_name=display_name,
+            icon_name=icon_name,
+            is_critical=is_critical,
+            is_infra=is_infra,
         )
 
+    def sample(self) -> Tuple[List[ProcessInfo], SystemTelemetry]:
+        uptime_sec, delta_total, _sys_cpu, telemetry = self._read_system_counters()
+
+        raw_records: List[Tuple[int, int, int, str, str, int, int, int, int, int]] = []
+        ppid_map: Dict[int, int] = {}
+
+        for entry in os.scandir("/proc"):
+            if not entry.name.isdigit():
+                continue
+            pid = int(entry.name)
+            try:
+                if entry.stat(follow_symlinks=False).st_uid != self.uid:
+                    continue
+                with open(f"/proc/{pid}/stat", "r", encoding="utf-8", errors="replace") as sf:
+                    stat_s = sf.read()
+                rp = stat_s.rfind(")")
+                lp = stat_s.find("(")
+                if rp == -1 or lp == -1:
+                    continue
+                comm = stat_s[lp + 1 : rp]
+                rest = stat_s[rp + 2 :].split()
+                state = rest[0]
+                ppid = int(rest[1])
+                pgrp = int(rest[2])
+                utime = int(rest[11])
+                stime = int(rest[12])
+                nice = int(rest[16])
+                threads = int(rest[17])
+                starttime = int(rest[19])
+                with open(f"/proc/{pid}/statm", "r", encoding="utf-8") as mf:
+                    rss_pages = int(mf.read().split()[1])
+                rss_kb = rss_pages * self.page_size_kb
+            except (FileNotFoundError, ProcessLookupError, PermissionError, IndexError, ValueError):
+                continue
+
+            ppid_map[pid] = ppid
+            if pid != self.self_pid:
+                raw_records.append(
+                    (pid, ppid, pgrp, state, comm, utime + stime, nice, threads, starttime, rss_kb)
+                )
+
+        ancestors: Set[int] = set()
+        cur = ppid_map.get(self.self_pid, 0)
+        while cur > 1 and cur not in ancestors:
+            ancestors.add(cur)
+            cur = ppid_map.get(cur, 0)
+
+        new_proc_ticks: Dict[Tuple[int, int], int] = {}
+        active_cache_keys: Set[Tuple[int, int]] = set()
+        procs: List[ProcessInfo] = []
+
+        for pid, ppid, pgrp, state, comm, total_ticks, nice, threads, starttime, rss_kb in raw_records:
+            cache_key = (pid, starttime)
+            active_cache_keys.add(cache_key)
+            new_proc_ticks[cache_key] = total_ticks
+
+            meta = self._meta_cache.get(cache_key)
+            if meta is None or meta.comm != comm:
+                meta = self._build_static_meta(pid, comm)
+                self._meta_cache[cache_key] = meta
+
+            proc_uptime = max(0.0, uptime_sec - (starttime / self.clk_tck))
+            prev_ticks = self._prev_proc_ticks.get(cache_key)
+            if prev_ticks is not None and delta_total > 0:
+                cpu = 100.0 * self.ncpus * max(0, total_ticks - prev_ticks) / delta_total
+            else:
+                cpu = 100.0 * (total_ticks / self.clk_tck) / max(0.25, proc_uptime)
+            cpu = max(0.0, min(100.0 * self.ncpus, cpu))
+
+            is_ancestor = pid in ancestors
+            is_critical = meta.is_critical or is_ancestor
+            is_infra = meta.is_infra or is_ancestor
+
+            procs.append(
+                ProcessInfo(
+                    pid=pid,
+                    ppid=ppid,
+                    pgrp=pgrp,
+                    state=state,
+                    cpu=cpu,
+                    rss_kb=rss_kb,
+                    threads=threads,
+                    nice=nice,
+                    uptime_sec=proc_uptime,
+                    name=meta.name,
+                    cmd=meta.cmd,
+                    exe_path=meta.exe_path,
+                    app_id=meta.app_id,
+                    display_name=meta.display_name,
+                    icon_name=meta.icon_name,
+                    is_critical=is_critical,
+                    is_infra=is_infra,
+                    is_ancestor=is_ancestor,
+                )
+            )
+
+        self._prev_proc_ticks = new_proc_ticks
+        # Prune exited processes from metadata cache.
+        for stale in list(self._meta_cache.keys()):
+            if stale not in active_cache_keys:
+                del self._meta_cache[stale]
+
+        return procs, telemetry
+
+
+def collect_processes(desktop_index: DesktopIndex) -> List[ProcessInfo]:
+    """Compatibility helper returning a single process snapshot."""
+    procs, _ = ProcSampler(desktop_index).sample()
     return procs
+
+
+def _make_individual_row(p: ProcessInfo) -> TaskRow:
+    return TaskRow(
+        key=f"pid:{p.pid}",
+        name=p.display_name if p.display_name != p.name else p.name,
+        subtitle="",
+        main_pid=p.pid,
+        ppid=p.ppid,
+        pgrp=p.pgrp,
+        state=p.state,
+        pids=(p.pid,),
+        root_pids=(p.pid,),
+        cpu=p.cpu,
+        rss_kb=p.rss_kb,
+        threads=p.threads,
+        nice=p.nice,
+        uptime_sec=p.uptime_sec,
+        cmd=p.cmd,
+        exe_path=p.exe_path,
+        app_id=p.app_id,
+        icon_name=p.icon_name,
+        is_critical=p.is_critical,
+        is_ancestor=p.is_ancestor,
+    )
 
 
 def build_task_rows(procs: Sequence[ProcessInfo], grouped: bool) -> List[TaskRow]:
     """Convert raw process info into either grouped application rows or individual rows."""
     if not grouped:
-        return [
-            TaskRow(
-                key=f"pid:{p.pid}",
-                name=p.display_name if p.display_name != p.name else p.name,
-                subtitle="",
-                main_pid=p.pid,
-                pids=(p.pid,),
-                root_pids=(p.pid,),
-                cpu=p.cpu,
-                rss_kb=p.rss_kb,
-                cmd=p.cmd,
-                icon_name=p.icon_name,
-                is_critical=p.is_critical,
-                is_ancestor=p.is_ancestor,
-            )
-            for p in procs
-        ]
+        return [_make_individual_row(p) for p in procs]
 
     groups: Dict[str, List[ProcessInfo]] = {}
     for p in procs:
         if p.is_infra:
             continue
-        if p.app_id:
-            gkey = f"app:{p.app_id.lower()}"
-        else:
-            gkey = f"proc:{p.name.lower()}"
+        gkey = f"app:{p.app_id.lower()}" if p.app_id else f"proc:{p.name.lower()}"
         groups.setdefault(gkey, []).append(p)
 
     rows: List[TaskRow] = []
     for gkey, members in groups.items():
         pid_set = {m.pid for m in members}
-        roots = [m for m in members if m.ppid not in pid_set]
-        if not roots:
-            roots = members
+        roots = [m for m in members if m.ppid not in pid_set] or members
         lead = max(roots, key=lambda m: m.rss_kb)
         count = len(members)
+        state = "T" if all(m.state == "T" for m in members) else lead.state
         rows.append(
             TaskRow(
                 key=gkey,
                 name=lead.display_name,
                 subtitle=f"{count} processes" if count > 1 else "",
                 main_pid=lead.pid,
+                ppid=lead.ppid,
+                pgrp=lead.pgrp,
+                state=state,
                 pids=tuple(m.pid for m in members),
                 root_pids=tuple(r.pid for r in roots),
                 cpu=sum(m.cpu for m in members),
                 rss_kb=sum(m.rss_kb for m in members),
+                threads=sum(m.threads for m in members),
+                nice=lead.nice,
+                uptime_sec=max(m.uptime_sec for m in members),
                 cmd=lead.cmd,
+                exe_path=lead.exe_path,
+                app_id=lead.app_id,
                 icon_name=lead.icon_name,
                 is_critical=any(m.is_critical for m in members),
                 is_ancestor=any(m.is_ancestor for m in members),
             )
         )
     return rows
+
+
+def collect_descendant_pids(procs: Sequence[ProcessInfo], root_pids: Sequence[int]) -> List[int]:
+    """Return all target PIDs plus all recursive child/descendant PIDs."""
+    children_by_ppid: Dict[int, List[int]] = {}
+    for p in procs:
+        children_by_ppid.setdefault(p.ppid, []).append(p.pid)
+
+    result: List[int] = []
+    seen: Set[int] = set()
+    stack = list(root_pids)
+    while stack:
+        pid = stack.pop()
+        if pid in seen:
+            continue
+        seen.add(pid)
+        result.append(pid)
+        stack.extend(children_by_ppid.get(pid, ()))
+    return result
+
+
+class CpuSparkline(Gtk.DrawingArea):
+    """Lightweight Cairo sparkline chart showing recent CPU usage."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.set_size_request(92, 22)
+        self.history: Deque[float] = deque([0.0] * 36, maxlen=36)
+        self.is_dark = True
+        self.connect("draw", self._on_draw)
+
+    def push(self, cpu_percent: float) -> None:
+        self.history.append(max(0.0, min(100.0, cpu_percent)))
+        self.queue_draw()
+
+    def _on_draw(self, _widget: Gtk.Widget, cr: object) -> bool:
+        alloc = self.get_allocation()
+        w = max(1, alloc.width)
+        h = max(1, alloc.height)
+
+        bg = (0.11, 0.14, 0.20, 1.0) if self.is_dark else (0.98, 0.99, 1.0, 1.0)
+        border = (0.20, 0.25, 0.33, 1.0) if self.is_dark else (0.80, 0.85, 0.91, 1.0)
+        stroke = (0.22, 0.74, 0.97, 1.0) if self.is_dark else (0.15, 0.39, 0.92, 1.0)
+        fill = (0.22, 0.74, 0.97, 0.22) if self.is_dark else (0.15, 0.39, 0.92, 0.16)
+
+        cr.set_source_rgba(*bg)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+
+        pts = list(self.history)
+        n = len(pts)
+        if n >= 2:
+            step_x = (w - 2) / (n - 1)
+            cr.move_to(1, h - 1)
+            for i, val in enumerate(pts):
+                x = 1 + i * step_x
+                y = (h - 2) - (val / 100.0) * (h - 4)
+                cr.line_to(x, y)
+            cr.line_to(w - 1, h - 1)
+            cr.close_path()
+            cr.set_source_rgba(*fill)
+            cr.fill()
+
+            cr.set_line_width(1.6)
+            cr.set_source_rgba(*stroke)
+            for i, val in enumerate(pts):
+                x = 1 + i * step_x
+                y = (h - 2) - (val / 100.0) * (h - 4)
+                if i == 0:
+                    cr.move_to(x, y)
+                else:
+                    cr.line_to(x, y)
+            cr.stroke()
+
+        cr.set_line_width(1.0)
+        cr.set_source_rgba(*border)
+        cr.rectangle(0.5, 0.5, w - 1, h - 1)
+        cr.stroke()
+        return False
 
 
 class TaskKillerWindow(Gtk.Window):
@@ -547,120 +1184,332 @@ class TaskKillerWindow(Gtk.Window):
     COL_LABEL_MARKUP = 3
     COL_NAME_SORT = 4
     COL_PID = 5
-    COL_CPU_TEXT = 6
-    COL_CPU_VAL = 7
-    COL_MEM_TEXT = 8
-    COL_MEM_VAL = 9
-    COL_CMD = 10
+    COL_STATE = 6
+    COL_CPU_TEXT = 7
+    COL_CPU_VAL = 8
+    COL_MEM_TEXT = 9
+    COL_MEM_VAL = 10
+    COL_THREADS = 11
+    COL_UPTIME = 12
+    COL_UPTIME_VAL = 13
+    COL_CMD = 14
 
     RESP_SIGTERM = 10
     RESP_SIGKILL = 20
 
-    def __init__(self, start_all: bool = False) -> None:
+    def __init__(
+        self,
+        start_view: Optional[str] = None,
+        start_theme: Optional[str] = None,
+        enable_tray: bool = False,
+    ) -> None:
         super().__init__(title="Task Killer")
-        self.set_default_size(960, 580)
+        self.set_default_size(1060, 640)
         self.set_position(Gtk.WindowPosition.CENTER)
 
+        self.settings = load_settings()
+        if start_view in ("apps", "all", "tree"):
+            self.view_mode = start_view
+        else:
+            self.view_mode = str(self.settings.get("view", "apps"))
+            if self.view_mode not in ("apps", "all", "tree"):
+                self.view_mode = "apps"
+
+        if start_theme in ("light", "dark", "system"):
+            self.theme_mode = start_theme
+        else:
+            self.theme_mode = str(self.settings.get("theme", "system"))
+            if self.theme_mode not in ("light", "dark", "system"):
+                self.theme_mode = "system"
+
+        self.refresh_sec = int(self.settings.get("refresh_sec", 3))
+        if self.refresh_sec not in (0, 1, 2, 3, 5):
+            self.refresh_sec = 3
+
+        self.show_inspector = bool(self.settings.get("inspector", False))
+        self.show_telemetry = bool(self.settings.get("telemetry", True))
+        self.notify_kill = bool(self.settings.get("notify_kill", True))
+
+        self.quick_filter = "all"
+        self.dialog_open = False
+        self._closing = False
+        self._updating_header_cb = False
+        self._timer_id: Optional[int] = None
+        self._css_provider: Optional[Gtk.CssProvider] = None
+
         self.desktop_index = DesktopIndex()
+        self.sampler = ProcSampler(self.desktop_index)
+        self.last_procs: List[ProcessInfo] = []
+        self.procs_by_pid: Dict[int, ProcessInfo] = {}
+        self.rows_by_key: Dict[str, TaskRow] = {}
+        self.row_iters: Dict[str, Gtk.TreeIter] = {}
+        self._last_tree_edges: Optional[Tuple[Tuple[int, int], ...]] = None
+        self._tree_filter_keys: Optional[Set[str]] = None
+        self.checked_keys: Set[str] = set()
+
         for win_icon in ("utilities-system-monitor", "system-run", "application-x-executable"):
             if self.desktop_index.icon_theme.has_icon(win_icon):
                 self.set_icon_name(win_icon)
                 break
 
-        self.grouped_mode = not start_all
-        self.auto_refresh = True
-        self.dialog_open = False
-        self._closing = False
-        self._updating_header_cb = False
-        self.rows_by_key: Dict[str, TaskRow] = {}
-        self.checked_keys: Set[str] = set()
+        if HAS_NOTIFY:
+            try:
+                Notify.init("Linux Task Killer")
+            except Exception:
+                pass
 
         self.connect("destroy", self._on_destroy)
         self._build_ui()
-        self._apply_css()
+        self.apply_theme(self.theme_mode, persist=False)
         self.refresh_tasks()
-        GLib.timeout_add_seconds(3, self._on_auto_refresh_tick)
+        self._restart_timer()
+
+        self.tray_indicator = None
+        if enable_tray and HAS_TRAY:
+            self._init_tray()
 
     def _on_destroy(self, *_args: object) -> None:
         self._closing = True
+        if self._timer_id is not None:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = None
 
-    def _apply_css(self) -> None:
-        css = b"""
-        .task-status-ok { color: #2ec27e; }
-        .task-status-warn { color: #e5a50a; }
-        """
-        provider = Gtk.CssProvider()
-        provider.load_from_data(css)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(),
-            provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-        )
+    def _persist_settings(self) -> None:
+        self.settings.update({
+            "theme": self.theme_mode,
+            "view": self.view_mode,
+            "refresh_sec": self.refresh_sec,
+            "inspector": self.show_inspector,
+            "telemetry": self.show_telemetry,
+            "notify_kill": self.notify_kill,
+        })
+        save_settings(self.settings)
+
+    def _init_tray(self) -> None:
+        try:
+            ind = AppIndicator3.Indicator.new(
+                "linux-task-killer",
+                "utilities-system-monitor",
+                AppIndicator3.IndicatorCategory.APPLICATION_STATUS,
+            )
+            ind.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
+            menu = Gtk.Menu()
+
+            item_show = Gtk.MenuItem(label="Show / Hide Task Killer")
+            item_show.connect("activate", lambda *_: self.set_visible(not self.get_visible()))
+            menu.append(item_show)
+
+            item_ref = Gtk.MenuItem(label="Refresh Now")
+            item_ref.connect("activate", lambda *_: self.refresh_tasks())
+            menu.append(item_ref)
+
+            menu.append(Gtk.SeparatorMenuItem())
+            item_quit = Gtk.MenuItem(label="Quit")
+            item_quit.connect("activate", lambda *_: self.close())
+            menu.append(item_quit)
+
+            menu.show_all()
+            ind.set_menu(menu)
+            self.tray_indicator = ind
+        except Exception:
+            self.tray_indicator = None
+
+    def apply_theme(self, mode: str, persist: bool = True) -> None:
+        if mode == "white":
+            mode = "light"
+        if mode not in ("light", "dark", "system"):
+            mode = "system"
+        self.theme_mode = mode
+
+        screen = Gdk.Screen.get_default()
+        if self._css_provider is not None and screen is not None:
+            Gtk.StyleContext.remove_provider_for_screen(screen, self._css_provider)
+            self._css_provider = None
+
+        gtk_settings = Gtk.Settings.get_default()
+        if mode == "light":
+            if gtk_settings:
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
+            css_bytes = LIGHT_CSS
+            is_dark_spark = False
+            btn_label = "☀ White"
+        elif mode == "dark":
+            if gtk_settings:
+                gtk_settings.set_property("gtk-application-prefer-dark-theme", True)
+            css_bytes = DARK_CSS
+            is_dark_spark = True
+            btn_label = "🌙 Dark"
+        else:
+            if gtk_settings:
+                gtk_settings.reset_property("gtk-application-prefer-dark-theme")
+            css_bytes = None
+            is_dark_spark = True
+            btn_label = "⚙ System"
+
+        if css_bytes and screen is not None:
+            provider = Gtk.CssProvider()
+            provider.load_from_data(css_bytes)
+            Gtk.StyleContext.add_provider_for_screen(
+                screen,
+                provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_USER,
+            )
+            self._css_provider = provider
+
+        self.theme_btn.set_label(btn_label)
+        self.sparkline.is_dark = is_dark_spark
+        self.sparkline.queue_draw()
+
+        if persist:
+            self._persist_settings()
+
+    def _cycle_theme(self, *_args: object) -> None:
+        order = ("light", "dark", "system")
+        next_mode = order[(order.index(self.theme_mode) + 1) % len(order)]
+        self.apply_theme(next_mode)
 
     def _build_ui(self) -> None:
         self.header = Gtk.HeaderBar(title="Task Killer")
         self.header.set_show_close_button(True)
         self.set_titlebar(self.header)
 
-        # View switcher: Apps (Grouped) vs All Processes
+        # View Switcher: Apps | All | Tree
         mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         mode_box.get_style_context().add_class("linked")
 
         self.btn_apps = Gtk.RadioButton.new_with_label(None, "Apps")
         self.btn_apps.set_mode(False)
-        self.btn_apps.set_tooltip_text("Show running apps grouped cleanly")
+        self.btn_apps.set_tooltip_text("Grouped desktop & user apps")
 
-        self.btn_all = Gtk.RadioButton.new_with_label_from_widget(self.btn_apps, "All Processes")
+        self.btn_all = Gtk.RadioButton.new_with_label_from_widget(self.btn_apps, "All")
         self.btn_all.set_mode(False)
-        self.btn_all.set_tooltip_text("Show every individual user process")
+        self.btn_all.set_tooltip_text("Every individual user process")
 
-        if self.grouped_mode:
-            self.btn_apps.set_active(True)
-        else:
-            self.btn_all.set_active(True)
+        self.btn_tree = Gtk.RadioButton.new_with_label_from_widget(self.btn_apps, "Tree")
+        self.btn_tree.set_mode(False)
+        self.btn_tree.set_tooltip_text("Expandable parent-child process hierarchy")
 
+        {"apps": self.btn_apps, "all": self.btn_all, "tree": self.btn_tree}[self.view_mode].set_active(True)
         self.btn_apps.connect("toggled", self._on_mode_toggled)
-        mode_box.pack_start(self.btn_apps, False, False, 0)
-        mode_box.pack_start(self.btn_all, False, False, 0)
+        self.btn_all.connect("toggled", self._on_mode_toggled)
+        self.btn_tree.connect("toggled", self._on_mode_toggled)
+
+        for b in (self.btn_apps, self.btn_all, self.btn_tree):
+            mode_box.pack_start(b, False, False, 0)
         self.header.pack_start(mode_box)
 
-        # Header right controls: Auto-refresh & Refresh
+        # Header Right Controls: Menu, Features, Refresh, Speed, Theme
+        menu_btn = Gtk.MenuButton()
+        menu_btn.set_image(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
+        menu_btn.set_tooltip_text("Tools, Export & Settings")
+        menu_btn.set_popover(self._build_tools_popover())
+        self.header.pack_end(menu_btn)
+
         refresh_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic", Gtk.IconSize.BUTTON)
-        refresh_btn.set_tooltip_text("Refresh task list (F5)")
+        refresh_btn.set_tooltip_text("Refresh now (F5)")
         refresh_btn.connect("clicked", lambda *_: self.refresh_tasks())
         self.header.pack_end(refresh_btn)
 
-        self.auto_btn = Gtk.ToggleButton(label="Auto")
-        self.auto_btn.set_active(True)
-        self.auto_btn.set_tooltip_text("Auto-refresh every 3 seconds")
-        self.auto_btn.connect("toggled", self._on_auto_toggled)
-        self.header.pack_end(self.auto_btn)
+        self.speed_combo = Gtk.ComboBoxText()
+        for sec, label in ((1, "1s"), (2, "2s"), (3, "3s"), (5, "5s"), (0, "Paused")):
+            self.speed_combo.append(str(sec), label)
+        self.speed_combo.set_active_id(str(self.refresh_sec))
+        self.speed_combo.set_tooltip_text("Auto-refresh interval")
+        self.speed_combo.connect("changed", self._on_speed_changed)
+        self.header.pack_end(self.speed_combo)
 
-        # Main vertical layout
+        features_btn = Gtk.Button(label="✨ Features")
+        features_btn.set_tooltip_text("View full feature list & keyboard shortcuts")
+        features_btn.connect("clicked", lambda *_: self.show_features_dialog())
+        self.header.pack_end(features_btn)
+
+        self.theme_btn = Gtk.Button(label="⚙ System")
+        self.theme_btn.set_tooltip_text("Switch White (Light) / Dark / System theme (Ctrl+T)")
+        self.theme_btn.connect("clicked", self._cycle_theme)
+        self.header.pack_end(self.theme_btn)
+
+        # Main vertical container
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.add(vbox)
 
-        # Search bar
-        search_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        search_bar.set_border_width(8)
-        self.search_entry = Gtk.SearchEntry()
-        self.search_entry.set_placeholder_text("Search by task name, PID, or command (Ctrl+F)...")
-        self.search_entry.connect("changed", self._on_search_changed)
-        search_bar.pack_start(self.search_entry, True, True, 0)
-        vbox.pack_start(search_bar, False, False, 0)
+        # Live Telemetry Strip
+        self.telemetry_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+        self.telemetry_box.get_style_context().add_class("telemetry-bar")
 
-        # Model chain: ListStore -> TreeModelFilter -> TreeModelSort
-        self.store = Gtk.ListStore(
+        self.sparkline = CpuSparkline()
+        self.telemetry_box.pack_start(self.sparkline, False, False, 0)
+
+        self.cpu_tel_label = Gtk.Label(label="CPU: 0.0%")
+        self.cpu_tel_label.get_style_context().add_class("telemetry-label")
+        self.telemetry_box.pack_start(self.cpu_tel_label, False, False, 0)
+
+        self.ram_progress = Gtk.ProgressBar()
+        self.ram_progress.set_size_request(110, -1)
+        self.ram_progress.set_valign(Gtk.Align.CENTER)
+        self.telemetry_box.pack_start(self.ram_progress, False, False, 0)
+
+        self.ram_tel_label = Gtk.Label(label="RAM: -")
+        self.ram_tel_label.get_style_context().add_class("telemetry-label")
+        self.telemetry_box.pack_start(self.ram_tel_label, False, False, 0)
+
+        self.swap_tel_label = Gtk.Label(label="Swap: -")
+        self.swap_tel_label.get_style_context().add_class("telemetry-label")
+        self.telemetry_box.pack_start(self.swap_tel_label, False, False, 0)
+
+        self.load_tel_label = Gtk.Label(label="Load: -")
+        self.load_tel_label.get_style_context().add_class("telemetry-label")
+        self.telemetry_box.pack_end(self.load_tel_label, False, False, 0)
+
+        vbox.pack_start(self.telemetry_box, False, False, 0)
+
+        # Search + Quick Filter Toolbar
+        toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        toolbar.get_style_context().add_class("toolbar-box")
+        toolbar.set_border_width(8)
+
+        self.search_entry = Gtk.SearchEntry()
+        self.search_entry.set_placeholder_text("Search by task, PID, state, cgroup, or command (Ctrl+F)...")
+        self.search_entry.connect("changed", self._on_filter_changed)
+        toolbar.pack_start(self.search_entry, True, True, 0)
+
+        qf_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        qf_box.get_style_context().add_class("linked")
+        self.qf_buttons: Dict[str, Gtk.RadioButton] = {}
+        first_qf: Optional[Gtk.RadioButton] = None
+        for qkey, qlabel, qtip in (
+            ("all", "All", "Show all tasks"),
+            ("cpu", "CPU ≥5%", "Show high-CPU tasks (>=5%)"),
+            ("ram", "RAM ≥100M", "Show memory-heavy tasks (>=100 MB)"),
+            ("paused", "Paused/Z", "Show paused (T) or zombie (Z) tasks"),
+        ):
+            btn = Gtk.RadioButton.new_with_label_from_widget(first_qf, qlabel)
+            if first_qf is None:
+                first_qf = btn
+            btn.set_mode(False)
+            btn.set_tooltip_text(qtip)
+            btn.connect("toggled", self._on_quick_filter_toggled, qkey)
+            qf_box.pack_start(btn, False, False, 0)
+            self.qf_buttons[qkey] = btn
+        toolbar.pack_start(qf_box, False, False, 0)
+
+        vbox.pack_start(toolbar, False, False, 0)
+
+        # Unified TreeStore -> TreeModelFilter -> TreeModelSort
+        self.store = Gtk.TreeStore(
             bool,              # COL_CHECKED
             str,               # COL_KEY
             GdkPixbuf.Pixbuf,  # COL_ICON
             str,               # COL_LABEL_MARKUP
             str,               # COL_NAME_SORT
             int,               # COL_PID
+            str,               # COL_STATE
             str,               # COL_CPU_TEXT
             float,             # COL_CPU_VAL
             str,               # COL_MEM_TEXT
             int,               # COL_MEM_VAL
+            int,               # COL_THREADS
+            str,               # COL_UPTIME
+            float,             # COL_UPTIME_VAL
             str,               # COL_CMD
         )
         self.filter_model = self.store.filter_new()
@@ -674,6 +1523,7 @@ class TaskKillerWindow(Gtk.Window):
         self.tree.set_has_tooltip(True)
         self.tree.connect("query-tooltip", self._on_query_tooltip)
         self.tree.connect("row-activated", self._on_row_activated)
+        self.tree.connect("button-press-event", self._on_tree_button_press)
 
         selection = self.tree.get_selection()
         selection.set_mode(Gtk.SelectionMode.MULTIPLE)
@@ -701,30 +1551,26 @@ class TaskKillerWindow(Gtk.Window):
         col_task = Gtk.TreeViewColumn("Task / App")
         col_task.set_expand(True)
         col_task.set_resizable(True)
-        col_task.set_min_width(220)
+        col_task.set_min_width(210)
         col_task.set_sort_column_id(self.COL_NAME_SORT)
-
         pix_renderer = Gtk.CellRendererPixbuf()
         pix_renderer.set_padding(4, 2)
         col_task.pack_start(pix_renderer, False)
         col_task.add_attribute(pix_renderer, "pixbuf", self.COL_ICON)
-
         text_renderer = Gtk.CellRendererText()
         text_renderer.set_property("ellipsize", Pango.EllipsizeMode.END)
         col_task.pack_start(text_renderer, True)
         col_task.add_attribute(text_renderer, "markup", self.COL_LABEL_MARKUP)
         self.tree.append_column(col_task)
 
-        col_pid = self._make_text_column("PID", self.COL_PID, self.COL_PID, align=1.0, width=85)
-        self.tree.append_column(col_pid)
+        self.tree.append_column(self._make_text_column("PID", self.COL_PID, self.COL_PID, align=1.0, width=76))
+        self.tree.append_column(self._make_text_column("State", self.COL_STATE, self.COL_STATE, align=0.5, width=78))
+        self.tree.append_column(self._make_text_column("CPU", self.COL_CPU_TEXT, self.COL_CPU_VAL, align=1.0, width=76))
+        self.tree.append_column(self._make_text_column("Memory", self.COL_MEM_TEXT, self.COL_MEM_VAL, align=1.0, width=96))
+        self.tree.append_column(self._make_text_column("Thr", self.COL_THREADS, self.COL_THREADS, align=1.0, width=52))
+        self.tree.append_column(self._make_text_column("Uptime", self.COL_UPTIME, self.COL_UPTIME_VAL, align=1.0, width=78))
 
-        col_cpu = self._make_text_column("CPU", self.COL_CPU_TEXT, self.COL_CPU_VAL, align=1.0, width=85)
-        self.tree.append_column(col_cpu)
-
-        col_mem = self._make_text_column("Memory", self.COL_MEM_TEXT, self.COL_MEM_VAL, align=1.0, width=105)
-        self.tree.append_column(col_mem)
-
-        col_cmd = self._make_text_column("Command", self.COL_CMD, self.COL_CMD, align=0.0, width=260, ellipsize=True)
+        col_cmd = self._make_text_column("Command", self.COL_CMD, self.COL_CMD, align=0.0, width=220, ellipsize=True)
         col_cmd.set_expand(True)
         self.tree.append_column(col_cmd)
 
@@ -733,7 +1579,37 @@ class TaskKillerWindow(Gtk.Window):
         self.scrolled.add(self.tree)
         vbox.pack_start(self.scrolled, True, True, 0)
 
-        # Bottom action bar
+        # Collapsible Process Inspector Drawer
+        self.inspector_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.inspector_box.get_style_context().add_class("inspector-card")
+        insp_top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self.inspector_title = Gtk.Label(label="Process Inspector: Select a row to inspect details")
+        self.inspector_title.get_style_context().add_class("inspector-title")
+        self.inspector_title.set_xalign(0.0)
+        self.inspector_title.set_ellipsize(Pango.EllipsizeMode.END)
+        insp_top.pack_start(self.inspector_title, True, True, 0)
+
+        self.copy_pid_btn = Gtk.Button(label="Copy PID")
+        self.copy_pid_btn.connect("clicked", lambda *_: self._copy_focused_field("pid"))
+        self.copy_cmd_btn = Gtk.Button(label="Copy Cmd")
+        self.copy_cmd_btn.connect("clicked", lambda *_: self._copy_focused_field("cmd"))
+        self.open_dir_btn = Gtk.Button(label="Open Folder")
+        self.open_dir_btn.connect("clicked", lambda *_: self._open_focused_folder())
+        for b in (self.copy_pid_btn, self.copy_cmd_btn, self.open_dir_btn):
+            b.set_sensitive(False)
+            insp_top.pack_end(b, False, False, 0)
+
+        self.inspector_meta = Gtk.Label(label="")
+        self.inspector_meta.get_style_context().add_class("inspector-meta")
+        self.inspector_meta.set_xalign(0.0)
+        self.inspector_meta.set_selectable(True)
+        self.inspector_meta.set_line_wrap(True)
+
+        self.inspector_box.pack_start(insp_top, False, False, 0)
+        self.inspector_box.pack_start(self.inspector_meta, False, False, 0)
+        vbox.pack_start(self.inspector_box, False, False, 0)
+
+        # Bottom Action Bar
         action_bar = Gtk.ActionBar()
 
         sel_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -747,11 +1623,17 @@ class TaskKillerWindow(Gtk.Window):
         self.clear_sel_btn.set_sensitive(False)
         self.clear_sel_btn.connect("clicked", lambda *_: self.set_all_visible_checked(False, clear_all=True))
 
+        self.insp_toggle_btn = Gtk.ToggleButton(label="Inspector")
+        self.insp_toggle_btn.set_active(self.show_inspector)
+        self.insp_toggle_btn.set_tooltip_text("Toggle detailed Process Inspector drawer (Ctrl+I)")
+        self.insp_toggle_btn.connect("toggled", self._on_inspector_toggled)
+
         sel_btns.pack_start(self.select_all_btn, False, False, 0)
         sel_btns.pack_start(self.clear_sel_btn, False, False, 0)
         action_bar.pack_start(sel_btns)
+        action_bar.pack_start(self.insp_toggle_btn)
 
-        self.status_label = Gtk.Label(label="Check tasks or click a row to kill")
+        self.status_label = Gtk.Label(label="Check boxes to select multiple tasks, or click a row")
         self.status_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.status_label.set_xalign(0.0)
         action_bar.pack_start(self.status_label)
@@ -759,12 +1641,67 @@ class TaskKillerWindow(Gtk.Window):
         self.kill_btn = Gtk.Button(label="Kill Task...")
         self.kill_btn.get_style_context().add_class("destructive-action")
         self.kill_btn.set_sensitive(False)
-        self.kill_btn.connect("clicked", lambda *_: self.confirm_and_kill_selected())
+        self.kill_btn.connect("clicked", lambda *_: self.confirm_and_kill_selected(tree_kill=False))
+
+        self.kill_tree_btn = Gtk.Button(label="Kill Tree...")
+        self.kill_tree_btn.set_tooltip_text("Terminate selected task(s) and all descendant child processes")
+        self.kill_tree_btn.set_sensitive(False)
+        self.kill_tree_btn.connect("clicked", lambda *_: self.confirm_and_kill_selected(tree_kill=True))
+
+        self.pause_btn = Gtk.Button(label="Pause / Resume")
+        self.pause_btn.set_tooltip_text("Pause (SIGSTOP) or Resume (SIGCONT) selected task(s)")
+        self.pause_btn.set_sensitive(False)
+        self.pause_btn.connect("clicked", lambda *_: self.toggle_pause_selected())
+
         action_bar.pack_end(self.kill_btn)
+        action_bar.pack_end(self.kill_tree_btn)
+        action_bar.pack_end(self.pause_btn)
 
         vbox.pack_end(action_bar, False, False, 0)
 
         self.connect("key-press-event", self._on_key_press)
+        self.connect("show", self._sync_optional_panels)
+
+    def _sync_optional_panels(self, *_args: object) -> None:
+        self.telemetry_box.set_visible(self.show_telemetry)
+        self.inspector_box.set_visible(self.show_inspector)
+
+    def _build_tools_popover(self) -> Gtk.Popover:
+        pop = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_border_width(8)
+
+        def add_item(label: str, cb: object) -> None:
+            btn = Gtk.ModelButton(text=label)
+            btn.connect("clicked", lambda *_: (pop.popdown(), cb()))
+            box.pack_start(btn, False, False, 0)
+
+        add_item("☀ White (Light) Theme", lambda: self.apply_theme("light"))
+        add_item("🌙 Dark Theme", lambda: self.apply_theme("dark"))
+        add_item("⚙ System Theme", lambda: self.apply_theme("system"))
+        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        add_item("Toggle Telemetry Bar", self._toggle_telemetry_bar)
+        add_item("Toggle Process Inspector (Ctrl+I)", lambda: self.insp_toggle_btn.set_active(not self.show_inspector))
+        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        add_item("Export Visible Tasks to CSV...", lambda: self.export_snapshot("csv"))
+        add_item("Export Visible Tasks to JSON...", lambda: self.export_snapshot("json"))
+        box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+        add_item("✨ Features & Shortcuts", self.show_features_dialog)
+
+        box.show_all()
+        pop.add(box)
+        return pop
+
+    def _toggle_telemetry_bar(self) -> None:
+        self.show_telemetry = not self.show_telemetry
+        self.telemetry_box.set_visible(self.show_telemetry)
+        self._persist_settings()
+
+    def _on_inspector_toggled(self, btn: Gtk.ToggleButton) -> None:
+        self.show_inspector = btn.get_active()
+        self.inspector_box.set_visible(self.show_inspector)
+        self._update_inspector()
+        self._persist_settings()
 
     def _make_text_column(
         self,
@@ -791,6 +1728,12 @@ class TaskKillerWindow(Gtk.Window):
         if ctrl and event.keyval in (Gdk.KEY_f, Gdk.KEY_F):
             self.search_entry.grab_focus()
             return True
+        if ctrl and event.keyval in (Gdk.KEY_t, Gdk.KEY_T):
+            self._cycle_theme()
+            return True
+        if ctrl and event.keyval in (Gdk.KEY_i, Gdk.KEY_I):
+            self.insp_toggle_btn.set_active(not self.show_inspector)
+            return True
         if ctrl and event.keyval in (Gdk.KEY_a, Gdk.KEY_A) and not self.search_entry.has_focus():
             self.set_all_visible_checked(True)
             return True
@@ -809,86 +1752,173 @@ class TaskKillerWindow(Gtk.Window):
             return True
         return False
 
-    def _on_mode_toggled(self, _btn: Gtk.RadioButton) -> None:
-        new_grouped = self.btn_apps.get_active()
-        if new_grouped != self.grouped_mode:
-            self.grouped_mode = new_grouped
+    def _on_mode_toggled(self, btn: Gtk.RadioButton) -> None:
+        if not btn.get_active():
+            return
+        if btn is self.btn_apps:
+            new_mode = "apps"
+        elif btn is self.btn_all:
+            new_mode = "all"
+        else:
+            new_mode = "tree"
+        if new_mode != self.view_mode:
+            self.view_mode = new_mode
+            self.row_iters.clear()
+            self._last_tree_edges = None
+            self.store.clear()
+            self._persist_settings()
             self.refresh_tasks()
 
-    def _on_auto_toggled(self, btn: Gtk.ToggleButton) -> None:
-        self.auto_refresh = btn.get_active()
+    def _on_speed_changed(self, combo: Gtk.ComboBoxText) -> None:
+        aid = combo.get_active_id()
+        if aid is None:
+            return
+        self.refresh_sec = int(aid)
+        self._persist_settings()
+        self._restart_timer()
+
+    def _restart_timer(self) -> None:
+        if self._timer_id is not None:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = None
+        if self.refresh_sec > 0:
+            self._timer_id = GLib.timeout_add_seconds(self.refresh_sec, self._on_auto_refresh_tick)
 
     def _on_auto_refresh_tick(self) -> bool:
         if self._closing:
             return False
-        if self.auto_refresh and not self.dialog_open:
+        if not self.dialog_open:
             self.refresh_tasks()
         return True
 
-    def _on_search_changed(self, _entry: Gtk.SearchEntry) -> None:
+    def _on_quick_filter_toggled(self, btn: Gtk.RadioButton, qkey: str) -> None:
+        if not btn.get_active():
+            return
+        self.quick_filter = qkey
+        self._on_filter_changed()
+
+    def _on_filter_changed(self, *_args: object) -> None:
+        self._recompute_tree_filter_keys()
         self.filter_model.refilter()
+        if self.view_mode == "tree" and (self.search_entry.get_text().strip() or self.quick_filter != "all"):
+            self.tree.expand_all()
         self._update_subtitle()
         self._update_action_state()
+
+    def _row_matches_filter(self, row: TaskRow, query: str) -> bool:
+        if self.quick_filter == "cpu" and row.cpu < 5.0:
+            return False
+        if self.quick_filter == "ram" and row.rss_kb < 102400:
+            return False
+        if self.quick_filter == "paused" and row.state not in ("T", "t", "Z"):
+            return False
+
+        if not query:
+            return True
+        state_txt = STATE_LABELS.get(row.state, row.state).lower()
+        return (
+            query in row.name.lower()
+            or query in str(row.main_pid)
+            or query in row.cmd.lower()
+            or query in state_txt
+            or (row.app_id is not None and query in row.app_id.lower())
+        )
+
+    def _recompute_tree_filter_keys(self) -> None:
+        query = self.search_entry.get_text().strip().lower()
+        if self.view_mode != "tree" or (not query and self.quick_filter == "all"):
+            self._tree_filter_keys = None
+            return
+
+        keep: Set[str] = set()
+        for key, row in self.rows_by_key.items():
+            if self._row_matches_filter(row, query):
+                keep.add(key)
+                cur_ppid = row.ppid
+                seen: Set[int] = set()
+                while cur_ppid in self.procs_by_pid and cur_ppid not in seen:
+                    seen.add(cur_ppid)
+                    keep.add(f"pid:{cur_ppid}")
+                    cur_ppid = self.procs_by_pid[cur_ppid].ppid
+        self._tree_filter_keys = keep
+
+    def _filter_visible_func(self, model: Gtk.TreeModel, treeiter: Gtk.TreeIter, _data: object) -> bool:
+        key = model.get_value(treeiter, self.COL_KEY)
+        if not key:
+            return True
+        if self.view_mode == "tree" and self._tree_filter_keys is not None:
+            return key in self._tree_filter_keys
+        row = self.rows_by_key.get(key)
+        if row is None:
+            return False
+        query = self.search_entry.get_text().strip().lower()
+        return self._row_matches_filter(row, query)
 
     def _on_select_all_header_clicked(self, _col: Gtk.TreeViewColumn) -> None:
         if self._updating_header_cb:
             return
-        all_checked = self._are_all_visible_checked()
-        self.set_all_visible_checked(not all_checked)
+        self.set_all_visible_checked(not self._are_all_visible_checked())
 
     def _on_select_all_cb_toggled(self, cb: Gtk.CheckButton) -> None:
         if self._updating_header_cb:
             return
         self.set_all_visible_checked(cb.get_active())
 
+    def _collect_visible_keys(self) -> Set[str]:
+        keys: Set[str] = set()
+
+        def walk(parent: Optional[Gtk.TreeIter]) -> None:
+            it = self.filter_model.iter_children(parent)
+            while it is not None:
+                keys.add(self.filter_model.get_value(it, self.COL_KEY))
+                if self.filter_model.iter_has_child(it):
+                    walk(it)
+                it = self.filter_model.iter_next(it)
+
+        walk(None)
+        return keys
+
     def _are_all_visible_checked(self) -> bool:
-        visible_count = 0
-        treeiter = self.filter_model.get_iter_first()
-        while treeiter is not None:
-            visible_count += 1
-            if not self.filter_model.get_value(treeiter, self.COL_CHECKED):
-                return False
-            treeiter = self.filter_model.iter_next(treeiter)
-        return visible_count > 0
+        visible = self._collect_visible_keys()
+        return bool(visible) and visible.issubset(self.checked_keys)
+
+    def _walk_store_iters(self, fn: object, parent: Optional[Gtk.TreeIter] = None) -> None:
+        it = self.store.iter_children(parent)
+        while it is not None:
+            fn(it)
+            if self.store.iter_has_child(it):
+                self._walk_store_iters(fn, it)
+            it = self.store.iter_next(it)
 
     def set_all_visible_checked(self, checked: bool, clear_all: bool = False) -> None:
         if clear_all:
             self.checked_keys.clear()
-            treeiter = self.store.get_iter_first()
-            while treeiter is not None:
-                self.store.set_value(treeiter, self.COL_CHECKED, False)
-                treeiter = self.store.iter_next(treeiter)
+            self._walk_store_iters(lambda it: self.store.set_value(it, self.COL_CHECKED, False))
         else:
-            visible_keys: Set[str] = set()
-            treeiter = self.filter_model.get_iter_first()
-            while treeiter is not None:
-                visible_keys.add(self.filter_model.get_value(treeiter, self.COL_KEY))
-                treeiter = self.filter_model.iter_next(treeiter)
-
-            treeiter = self.store.get_iter_first()
-            while treeiter is not None:
-                key = self.store.get_value(treeiter, self.COL_KEY)
-                if key in visible_keys:
-                    self.store.set_value(treeiter, self.COL_CHECKED, checked)
-                    if checked:
-                        self.checked_keys.add(key)
-                    else:
-                        self.checked_keys.discard(key)
-                treeiter = self.store.iter_next(treeiter)
-        self._update_action_state()
-
-    def _toggle_row_by_key(self, key: str, checked: Optional[bool] = None) -> None:
-        treeiter = self.store.get_iter_first()
-        while treeiter is not None:
-            if self.store.get_value(treeiter, self.COL_KEY) == key:
-                new_val = (not self.store.get_value(treeiter, self.COL_CHECKED)) if checked is None else checked
-                self.store.set_value(treeiter, self.COL_CHECKED, new_val)
-                if new_val:
+            visible_keys = self._collect_visible_keys()
+            for key in visible_keys:
+                if checked:
                     self.checked_keys.add(key)
                 else:
                     self.checked_keys.discard(key)
-                break
-            treeiter = self.store.iter_next(treeiter)
+                it = self.row_iters.get(key)
+                if it is not None and self.store.iter_is_valid(it):
+                    self.store.set_value(it, self.COL_CHECKED, checked)
+        self._update_action_state()
+
+    def _toggle_row_by_key(self, key: str, checked: Optional[bool] = None) -> None:
+        it = self.row_iters.get(key)
+        if it is not None and self.store.iter_is_valid(it):
+            cur = self.store.get_value(it, self.COL_CHECKED)
+            new_val = (not cur) if checked is None else checked
+            self.store.set_value(it, self.COL_CHECKED, new_val)
+        else:
+            new_val = (key not in self.checked_keys) if checked is None else checked
+
+        if new_val:
+            self.checked_keys.add(key)
+        else:
+            self.checked_keys.discard(key)
         self._update_action_state()
 
     def _on_row_toggled(self, _renderer: Gtk.CellRendererToggle, sort_path_str: str) -> None:
@@ -906,15 +1936,6 @@ class TaskKillerWindow(Gtk.Window):
         for r in highlighted:
             self._toggle_row_by_key(r.key, checked=target_state)
 
-    def _filter_visible_func(self, model: Gtk.TreeModel, treeiter: Gtk.TreeIter, _data: object) -> bool:
-        query = self.search_entry.get_text().strip().lower()
-        if not query:
-            return True
-        name = (model.get_value(treeiter, self.COL_NAME_SORT) or "").lower()
-        pid = str(model.get_value(treeiter, self.COL_PID))
-        cmd = (model.get_value(treeiter, self.COL_CMD) or "").lower()
-        return query in name or query in pid or query in cmd
-
     def _on_query_tooltip(
         self,
         tree: Gtk.TreeView,
@@ -931,8 +1952,12 @@ class TaskKillerWindow(Gtk.Window):
         if not row:
             return False
         pid_note = f"{row.main_pid} ({len(row.pids)} procs)" if len(row.pids) > 1 else str(row.main_pid)
+        state_lbl = STATE_LABELS.get(row.state, row.state)
         tooltip.set_text(
-            f"{row.name}\nPID: {pid_note}  |  CPU: {row.cpu:.1f}%  |  Memory: {format_memory(row.rss_kb)}\n{row.cmd}"
+            f"{row.name}\n"
+            f"PID: {pid_note}  |  State: {state_lbl}  |  CPU: {row.cpu:.1f}%  |  "
+            f"Memory: {format_memory(row.rss_kb)}  |  Threads: {row.threads}\n"
+            f"{row.cmd}"
         )
         return True
 
@@ -941,7 +1966,57 @@ class TaskKillerWindow(Gtk.Window):
             key = self.sort_model.get_value(self.sort_model.get_iter(path), self.COL_KEY)
             self._toggle_row_by_key(key)
             return
-        self.confirm_and_kill_selected()
+        self.confirm_and_kill_selected(tree_kill=False)
+
+    def _on_tree_button_press(self, tree: Gtk.TreeView, event: Gdk.EventButton) -> bool:
+        if event.button != 3:
+            return False
+        path_info = tree.get_path_at_pos(int(event.x), int(event.y))
+        if path_info is None:
+            return False
+        path, _col, _cx, _cy = path_info
+        sel = tree.get_selection()
+        if not sel.path_is_selected(path):
+            sel.unselect_all()
+            sel.select_path(path)
+        self._show_context_menu(event)
+        return True
+
+    def _show_context_menu(self, event: Gdk.EventButton) -> None:
+        targets = self._get_selected_rows()
+        if not targets:
+            return
+        menu = Gtk.Menu()
+
+        def add_item(label: str, cb: object) -> None:
+            item = Gtk.MenuItem(label=label)
+            item.connect("activate", lambda *_: cb())
+            menu.append(item)
+
+        count_suffix = f" ({len(targets)})" if len(targets) > 1 else ""
+        add_item(f"Kill Selected{count_suffix}...", lambda: self.confirm_and_kill_selected(tree_kill=False))
+        add_item(f"Kill Process Tree{count_suffix}...", lambda: self.confirm_and_kill_selected(tree_kill=True))
+
+        all_paused = all(r.state == "T" for r in targets)
+        add_item("Resume (SIGCONT)" if all_paused else "Pause (SIGSTOP)", self.toggle_pause_selected)
+
+        nice_item = Gtk.MenuItem(label="Set Priority (Renice)")
+        nice_sub = Gtk.Menu()
+        for val, lbl in ((-5, "High (-5)"), (0, "Normal (0)"), (10, "Low (+10)"), (19, "Idle (+19)")):
+            sub_item = Gtk.MenuItem(label=lbl)
+            sub_item.connect("activate", lambda _w, nv=val: self.renice_selected(nv))
+            nice_sub.append(sub_item)
+        nice_item.set_submenu(nice_sub)
+        menu.append(nice_item)
+
+        menu.append(Gtk.SeparatorMenuItem())
+        add_item("Inspect Details", lambda: self.insp_toggle_btn.set_active(True))
+        add_item("Copy PID", lambda: self._copy_focused_field("pid"))
+        add_item("Copy Command", lambda: self._copy_focused_field("cmd"))
+        add_item("Open Executable Folder", self._open_focused_folder)
+
+        menu.show_all()
+        menu.popup_at_pointer(event)
 
     def _get_highlighted_rows(self) -> List[TaskRow]:
         model, paths = self.tree.get_selection().get_selected_rows()
@@ -956,18 +2031,72 @@ class TaskKillerWindow(Gtk.Window):
     def _get_selected_rows(self) -> List[TaskRow]:
         if self.checked_keys:
             checked_rows: List[TaskRow] = []
-            treeiter = self.sort_model.get_iter_first()
-            while treeiter is not None:
-                key = self.sort_model.get_value(treeiter, self.COL_KEY)
-                if key in self.checked_keys and key in self.rows_by_key:
-                    checked_rows.append(self.rows_by_key[key])
-                treeiter = self.sort_model.iter_next(treeiter)
+
+            def walk(parent: Optional[Gtk.TreeIter]) -> None:
+                it = self.sort_model.iter_children(parent)
+                while it is not None:
+                    key = self.sort_model.get_value(it, self.COL_KEY)
+                    if key in self.checked_keys and key in self.rows_by_key:
+                        checked_rows.append(self.rows_by_key[key])
+                    if self.sort_model.iter_has_child(it):
+                        walk(it)
+                    it = self.sort_model.iter_next(it)
+
+            walk(None)
             if checked_rows:
                 return checked_rows
         return self._get_highlighted_rows()
 
     def _on_selection_changed(self, _sel: Gtk.TreeSelection) -> None:
         self._update_action_state()
+        self._update_inspector()
+
+    def _update_inspector(self) -> None:
+        if not self.show_inspector:
+            return
+        highlighted = self._get_highlighted_rows()
+        target = highlighted[0] if highlighted else (self._get_selected_rows()[0] if self._get_selected_rows() else None)
+        if target is None:
+            self.inspector_title.set_text("Process Inspector: Select a row to inspect details")
+            self.inspector_meta.set_text("")
+            for b in (self.copy_pid_btn, self.copy_cmd_btn, self.open_dir_btn):
+                b.set_sensitive(False)
+            return
+
+        for b in (self.copy_pid_btn, self.copy_cmd_btn, self.open_dir_btn):
+            b.set_sensitive(True)
+        self.inspector_title.set_text(f"{target.name}  (PID {target.main_pid})")
+        state_lbl = STATE_LABELS.get(target.state, target.state)
+        scope = target.app_id or "None"
+        exe = target.exe_path or "-"
+        self.inspector_meta.set_text(
+            f"PPID: {target.ppid}  |  PGID: {target.pgrp}  |  State: {state_lbl}  |  "
+            f"Threads: {target.threads}  |  Nice: {target.nice}  |  Uptime: {format_duration(target.uptime_sec)}  |  "
+            f"PIDs: {len(target.pids)}  |  Scope: {scope}\n"
+            f"Executable: {exe}\n"
+            f"Command: {target.cmd}"
+        )
+
+    def _copy_focused_field(self, field: str) -> None:
+        rows = self._get_highlighted_rows() or self._get_selected_rows()
+        if not rows:
+            return
+        r = rows[0]
+        value = str(r.main_pid) if field == "pid" else r.cmd
+        cb = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        cb.set_text(value, -1)
+        self.status_label.set_text(f"Copied {'PID ' + value if field == 'pid' else 'command'} to clipboard")
+
+    def _open_focused_folder(self) -> None:
+        rows = self._get_highlighted_rows() or self._get_selected_rows()
+        if not rows:
+            return
+        exe = rows[0].exe_path
+        folder = os.path.dirname(exe) if exe and os.path.isabs(exe) else ""
+        if folder and os.path.isdir(folder):
+            subprocess.Popen(["xdg-open", folder], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            self.status_label.set_text("Executable folder unavailable for this process")
 
     def _update_action_state(self) -> None:
         checked_count = sum(1 for k in self.checked_keys if k in self.rows_by_key)
@@ -980,18 +2109,26 @@ class TaskKillerWindow(Gtk.Window):
             self._updating_header_cb = False
 
         targets = self._get_selected_rows()
-        self.kill_btn.set_sensitive(len(targets) > 0)
+        has_targets = len(targets) > 0
+        self.kill_btn.set_sensitive(has_targets)
+        self.kill_tree_btn.set_sensitive(has_targets)
+        self.pause_btn.set_sensitive(has_targets)
+
         self.kill_btn.set_label(
             f"Kill {len(targets)} Tasks..." if len(targets) > 1 else "Kill Task..."
         )
+        if has_targets and all(r.state == "T" for r in targets):
+            self.pause_btn.set_label("Resume")
+        else:
+            self.pause_btn.set_label("Pause")
 
         if not targets:
             self.status_label.set_text("Check boxes to select multiple tasks, or click a row")
             return
 
+        total_rss = sum(r.rss_kb for r in targets)
+        total_pids = sum(len(r.pids) for r in targets)
         if checked_count > 0:
-            total_rss = sum(r.rss_kb for r in targets)
-            total_pids = sum(len(r.pids) for r in targets)
             noun = "task" if len(targets) == 1 else "tasks"
             self.status_label.set_text(
                 f"Checked: {len(targets)} {noun} ({total_pids} processes · {format_memory(total_rss)})"
@@ -1003,68 +2140,160 @@ class TaskKillerWindow(Gtk.Window):
                 f"Selected: {r.name} (PID {r.main_pid}{proc_txt} · {format_memory(r.rss_kb)})"
             )
         else:
-            total_rss = sum(r.rss_kb for r in targets)
-            total_pids = sum(len(r.pids) for r in targets)
             self.status_label.set_text(
                 f"Selected: {len(targets)} tasks ({total_pids} processes · {format_memory(total_rss)})"
             )
 
     def _update_subtitle(self) -> None:
-        visible_count = self.filter_model.iter_n_children(None)
+        visible_count = len(self._collect_visible_keys())
         total_count = len(self.rows_by_key)
-        noun = "apps" if self.grouped_mode else "processes"
+        noun = "apps" if self.view_mode == "apps" else "processes"
         if visible_count == total_count:
-            self.header.set_subtitle(f"{total_count} running {noun}")
+            self.header.set_subtitle(f"{total_count} {noun} · {len(self.last_procs)} total user PIDs")
         else:
             self.header.set_subtitle(f"{visible_count} of {total_count} {noun}")
+
+    def _format_row_tuple(self, r: TaskRow) -> List[object]:
+        esc_name = GLib.markup_escape_text(r.name)
+        badges: List[str] = []
+        if r.subtitle:
+            badges.append(f"<span size='small' alpha='65%'>({GLib.markup_escape_text(r.subtitle)})</span>")
+        if r.state == "T":
+            badges.append("<span size='small' foreground='#38bdf8'>[Paused]</span>")
+        elif r.state == "Z":
+            badges.append("<span size='small' foreground='#f85149'>[Zombie]</span>")
+        if r.is_critical:
+            badges.append("<span size='small' foreground='#e5a50a'>[system]</span>")
+
+        base_name = f"<b>{esc_name}</b>" if (self.view_mode == "apps" or r.subtitle) else esc_name
+        markup = f"{base_name} {' '.join(badges)}" if badges else base_name
+
+        pixbuf = self.desktop_index.get_pixbuf(r.icon_name, 20)
+        return [
+            r.key in self.checked_keys,
+            r.key,
+            pixbuf,
+            markup,
+            r.name.lower(),
+            r.main_pid,
+            STATE_LABELS.get(r.state, r.state),
+            f"{r.cpu:.1f}%",
+            r.cpu,
+            format_memory(r.rss_kb),
+            r.rss_kb,
+            r.threads,
+            format_duration(r.uptime_sec),
+            r.uptime_sec,
+            r.cmd,
+        ]
+
+    def _update_store_row(self, treeiter: Gtk.TreeIter, r: TaskRow) -> None:
+        vals = self._format_row_tuple(r)
+        args: List[object] = []
+        for idx, val in enumerate(vals):
+            args.append(idx)
+            args.append(val)
+        self.store.set(treeiter, *args)
+
+    def _update_telemetry_ui(self, tel: SystemTelemetry) -> None:
+        self.sparkline.push(tel.cpu_percent)
+        self.cpu_tel_label.set_text(f"CPU: {tel.cpu_percent:.1f}%")
+        mem_frac = (tel.mem_used_kb / tel.mem_total_kb) if tel.mem_total_kb > 0 else 0.0
+        self.ram_progress.set_fraction(max(0.0, min(1.0, mem_frac)))
+        self.ram_tel_label.set_text(
+            f"RAM: {format_memory(tel.mem_used_kb)} / {format_memory(tel.mem_total_kb)} ({mem_frac * 100:.0f}%)"
+        )
+        self.swap_tel_label.set_text(
+            f"Swap: {format_memory(tel.swap_used_kb)} / {format_memory(tel.swap_total_kb)}"
+        )
+        self.load_tel_label.set_text(f"Load: {tel.load_1m:.2f} · {tel.ncpus} cores")
+
+    def _sync_flat_store(self, rows: Sequence[TaskRow]) -> None:
+        new_keys = {r.key for r in rows}
+        for stale_key in list(self.row_iters.keys()):
+            if stale_key not in new_keys:
+                it = self.row_iters.pop(stale_key)
+                if self.store.iter_is_valid(it):
+                    self.store.remove(it)
+
+        for r in rows:
+            existing_it = self.row_iters.get(r.key)
+            if existing_it is not None and self.store.iter_is_valid(existing_it):
+                self._update_store_row(existing_it, r)
+            else:
+                self.row_iters[r.key] = self.store.append(None, self._format_row_tuple(r))
+
+    def _sync_tree_store(self, rows: Sequence[TaskRow]) -> None:
+        edges = tuple(sorted((r.main_pid, r.ppid) for r in rows))
+        if edges == self._last_tree_edges and self.row_iters:
+            for r in rows:
+                it = self.row_iters.get(r.key)
+                if it is not None and self.store.iter_is_valid(it):
+                    self._update_store_row(it, r)
+            return
+
+        self._last_tree_edges = edges
+        self.store.clear()
+        self.row_iters.clear()
+
+        rows_by_pid = {r.main_pid: r for r in rows}
+        children: Dict[int, List[TaskRow]] = {}
+        roots: List[TaskRow] = []
+        for r in rows:
+            if r.ppid in rows_by_pid and r.ppid != r.main_pid:
+                children.setdefault(r.ppid, []).append(r)
+            else:
+                roots.append(r)
+
+        def insert_branch(row: TaskRow, parent_it: Optional[Gtk.TreeIter]) -> None:
+            it = self.store.append(parent_it, self._format_row_tuple(row))
+            self.row_iters[row.key] = it
+            for ch in children.get(row.main_pid, ()):
+                insert_branch(ch, it)
+
+        for root in roots:
+            insert_branch(root, None)
+        self.tree.expand_all()
 
     def refresh_tasks(self) -> None:
         highlighted_keys = {r.key for r in self._get_highlighted_rows()}
         vadj = self.scrolled.get_vadjustment()
         scroll_pos = vadj.get_value() if vadj else 0.0
 
-        procs = collect_processes(self.desktop_index)
-        rows = build_task_rows(procs, grouped=self.grouped_mode)
+        procs, telemetry = self.sampler.sample()
+        self.last_procs = procs
+        self.procs_by_pid = {p.pid: p for p in procs}
+        self._update_telemetry_ui(telemetry)
+
+        rows = build_task_rows(procs, grouped=(self.view_mode == "apps"))
         self.rows_by_key = {r.key: r for r in rows}
         self.checked_keys = {k for k in self.checked_keys if k in self.rows_by_key}
 
-        self.store.clear()
-        for r in rows:
-            esc_name = GLib.markup_escape_text(r.name)
-            if r.subtitle:
-                esc_sub = GLib.markup_escape_text(r.subtitle)
-                markup = f"<b>{esc_name}</b> <span size='small' alpha='65%'>({esc_sub})</span>"
-            elif r.is_critical:
-                markup = f"{esc_name} <span size='small' foreground='#e5a50a'>[system]</span>"
-            else:
-                markup = f"<b>{esc_name}</b>" if self.grouped_mode else esc_name
+        if self.view_mode == "tree":
+            self._sync_tree_store(rows)
+        else:
+            self._sync_flat_store(rows)
 
-            pixbuf = self.desktop_index.get_pixbuf(r.icon_name, 20)
-            self.store.append([
-                r.key in self.checked_keys,
-                r.key,
-                pixbuf,
-                markup,
-                r.name.lower(),
-                r.main_pid,
-                f"{r.cpu:.1f}%",
-                r.cpu,
-                format_memory(r.rss_kb),
-                r.rss_kb,
-                r.cmd,
-            ])
-
+        self._recompute_tree_filter_keys()
+        self.filter_model.refilter()
         self._update_subtitle()
 
         if highlighted_keys:
             sel = self.tree.get_selection()
-            treeiter = self.sort_model.get_iter_first()
-            while treeiter is not None:
-                if self.sort_model.get_value(treeiter, self.COL_KEY) in highlighted_keys:
-                    sel.select_iter(treeiter)
-                treeiter = self.sort_model.iter_next(treeiter)
+
+            def reselect(parent: Optional[Gtk.TreeIter]) -> None:
+                it = self.sort_model.iter_children(parent)
+                while it is not None:
+                    if self.sort_model.get_value(it, self.COL_KEY) in highlighted_keys:
+                        sel.select_iter(it)
+                    if self.sort_model.iter_has_child(it):
+                        reselect(it)
+                    it = self.sort_model.iter_next(it)
+
+            reselect(None)
 
         self._update_action_state()
+        self._update_inspector()
         if vadj and scroll_pos > 0:
             GLib.idle_add(lambda: (vadj.set_value(scroll_pos), False)[1])
 
@@ -1090,7 +2319,11 @@ class TaskKillerWindow(Gtk.Window):
     ) -> Tuple[List[int], List[str]]:
         sent: List[int] = []
         errors: List[str] = []
+        seen: Set[int] = set()
         for pid, label in pid_labels:
+            if pid in seen:
+                continue
+            seen.add(pid)
             try:
                 os.kill(pid, sig)
                 sent.append(pid)
@@ -1102,19 +2335,77 @@ class TaskKillerWindow(Gtk.Window):
                 errors.append(f"{label} (PID {pid}): {exc.strerror}")
         return sent, errors
 
-    def confirm_and_kill_selected(self) -> None:
+    def _notify(self, summary: str, body: str) -> None:
+        if not self.notify_kill or not HAS_NOTIFY:
+            return
+        try:
+            n = Notify.Notification.new(summary, body, "utilities-system-monitor")
+            n.show()
+        except Exception:
+            pass
+
+    def toggle_pause_selected(self) -> None:
+        targets = self._get_selected_rows()
+        if not targets:
+            return
+        resume = all(r.state == "T" for r in targets)
+        sig = signal.SIGCONT if resume else signal.SIGSTOP
+        pid_labels = [(pid, r.name) for r in targets for pid in r.pids]
+        sent, errors = self._send_signal_to_pids(pid_labels, sig)
+        if errors:
+            self._show_error("Pause / Resume Failed", "\n".join(errors))
+        if sent:
+            verb = "Resumed" if resume else "Paused"
+            self.status_label.set_text(f"{verb} {self._format_target_names(targets)}")
+        GLib.timeout_add(150, lambda: (self.refresh_tasks(), False)[1])
+
+    def renice_selected(self, nice_val: int) -> None:
+        targets = self._get_selected_rows()
+        if not targets:
+            return
+        errors: List[str] = []
+        changed = 0
+        for r in targets:
+            for pid in r.pids:
+                try:
+                    os.setpriority(os.PRIO_PROCESS, pid, nice_val)
+                    changed += 1
+                except ProcessLookupError:
+                    pass
+                except PermissionError:
+                    errors.append(f"{r.name} (PID {pid}): Permission denied for nice {nice_val}")
+                except OSError as exc:
+                    errors.append(f"{r.name} (PID {pid}): {exc.strerror}")
+        if errors:
+            self._show_error("Priority Change Failed", "\n".join(errors))
+        if changed:
+            self.status_label.set_text(
+                f"Set priority (nice {nice_val}) on {self._format_target_names(targets)}"
+            )
+            self.refresh_tasks()
+
+    def confirm_and_kill_selected(self, tree_kill: bool = False) -> None:
         selected = self._get_selected_rows()
         if not selected:
             return
 
-        if len(selected) == 1:
+        if tree_kill:
+            question = (
+                f'Do you want to kill "{selected[0].name}" and all its child processes?'
+                if len(selected) == 1
+                else f"Do you want to kill these {len(selected)} tasks and all child processes?"
+            )
+        elif len(selected) == 1:
             question = f'Do you want to kill "{selected[0].name}"?'
         else:
             question = f"Do you want to kill these {len(selected)} tasks?"
 
         detail_lines = []
         for r in selected[:8]:
-            if len(r.pids) > 1:
+            if tree_kill:
+                tree_pids = collect_descendant_pids(self.last_procs, r.pids)
+                pid_info = f"PID {r.main_pid} + {max(0, len(tree_pids) - 1)} tree processes"
+            elif len(r.pids) > 1:
                 pid_info = f"PID {r.main_pid} + {len(r.pids) - 1} child processes"
             else:
                 pid_info = f"PID {r.main_pid}"
@@ -1157,18 +2448,26 @@ class TaskKillerWindow(Gtk.Window):
 
         response = self._run_modal_dialog(dialog)
         if response == self.RESP_SIGTERM:
-            self._execute_kill(selected, signal.SIGTERM)
+            self._execute_kill(selected, signal.SIGTERM, tree_kill=tree_kill)
         elif response == self.RESP_SIGKILL:
-            self._execute_kill(selected, signal.SIGKILL)
+            self._execute_kill(selected, signal.SIGKILL, tree_kill=tree_kill)
 
-    def _execute_kill(self, targets: Sequence[TaskRow], sig: int) -> None:
+    def _execute_kill(self, targets: Sequence[TaskRow], sig: int, tree_kill: bool = False) -> None:
         pid_labels: List[Tuple[int, str]] = []
         all_target_pids: List[int] = []
+
         for r in targets:
-            pids_to_signal = r.root_pids if sig == signal.SIGTERM else r.pids
-            all_target_pids.extend(r.pids)
+            if tree_kill:
+                pids_all = collect_descendant_pids(self.last_procs, r.pids)
+                pids_to_signal = pids_all
+            else:
+                pids_all = list(r.pids)
+                pids_to_signal = list(r.root_pids) if sig == signal.SIGTERM else pids_all
+
+            all_target_pids.extend(pids_all)
             for pid in pids_to_signal:
-                pid_labels.append((pid, r.name))
+                if pid != self.sampler.self_pid:
+                    pid_labels.append((pid, r.name))
 
         sent_pids, errors = self._send_signal_to_pids(pid_labels, sig)
         if errors:
@@ -1176,9 +2475,11 @@ class TaskKillerWindow(Gtk.Window):
 
         sig_name = "SIGTERM" if sig == signal.SIGTERM else "SIGKILL"
         if sent_pids:
-            self.status_label.set_text(f"Sent {sig_name} to {self._format_target_names(targets)}")
+            names = self._format_target_names(targets)
+            self.status_label.set_text(f"Sent {sig_name} to {names}")
+            self._notify("Task Killer", f"Sent {sig_name} to {names}")
 
-        GLib.timeout_add(300, lambda: (self.refresh_tasks(), False)[1])
+        GLib.timeout_add(250, lambda: (self.refresh_tasks(), False)[1])
 
         if sig == signal.SIGTERM and all_target_pids and not errors:
             GLib.timeout_add(
@@ -1191,10 +2492,8 @@ class TaskKillerWindow(Gtk.Window):
             with open(f"/proc/{pid}/stat", "r", encoding="utf-8", errors="replace") as fh:
                 stat_text = fh.read()
             rparen = stat_text.rfind(")")
-            if rparen != -1:
-                state = stat_text[rparen + 2 : rparen + 3]
-                if state == "Z":
-                    return False
+            if rparen != -1 and stat_text[rparen + 2 : rparen + 3] == "Z":
+                return False
             return True
         except (FileNotFoundError, ProcessLookupError, PermissionError):
             return False
@@ -1202,7 +2501,7 @@ class TaskKillerWindow(Gtk.Window):
     def _check_survivors(self, targets: Sequence[TaskRow], pids: Sequence[int]) -> None:
         if self._closing:
             return
-        alive = [pid for pid in pids if self._is_pid_alive(pid)]
+        alive = [pid for pid in dict.fromkeys(pids) if self._is_pid_alive(pid)]
         if not alive:
             self.refresh_tasks()
             return
@@ -1230,6 +2529,130 @@ class TaskKillerWindow(Gtk.Window):
                 self._show_error("Force Kill Failed", "\n".join(errors))
             GLib.timeout_add(250, lambda: (self.refresh_tasks(), False)[1])
 
+    def export_snapshot(self, fmt: str, target_path: Optional[str] = None) -> Optional[str]:
+        visible_keys = self._collect_visible_keys()
+        rows = [self.rows_by_key[k] for k in visible_keys if k in self.rows_by_key]
+        rows.sort(key=lambda r: r.rss_kb, reverse=True)
+
+        if target_path is None:
+            chooser = Gtk.FileChooserDialog(
+                title=f"Export Tasks ({fmt.upper()})",
+                transient_for=self,
+                action=Gtk.FileChooserAction.SAVE,
+            )
+            chooser.add_buttons(
+                Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
+                Gtk.STOCK_SAVE, Gtk.ResponseType.ACCEPT,
+            )
+            chooser.set_current_name(f"tasks-snapshot.{fmt}")
+            resp = self._run_modal_dialog_with_chooser(chooser)
+            if not resp:
+                return None
+            target_path = resp
+
+        if fmt == "json":
+            payload = [
+                {
+                    "name": r.name,
+                    "pid": r.main_pid,
+                    "pids": list(r.pids),
+                    "state": STATE_LABELS.get(r.state, r.state),
+                    "cpu_percent": round(r.cpu, 2),
+                    "memory_kb": r.rss_kb,
+                    "threads": r.threads,
+                    "nice": r.nice,
+                    "uptime": format_duration(r.uptime_sec),
+                    "command": r.cmd,
+                }
+                for r in rows
+            ]
+            with open(target_path, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2)
+        else:
+            with open(target_path, "w", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                writer.writerow(["Name", "PID", "ProcessCount", "State", "CPU%", "MemoryKB", "Threads", "Nice", "Uptime", "Command"])
+                for r in rows:
+                    writer.writerow([
+                        r.name, r.main_pid, len(r.pids),
+                        STATE_LABELS.get(r.state, r.state),
+                        f"{r.cpu:.1f}", r.rss_kb, r.threads, r.nice,
+                        format_duration(r.uptime_sec), r.cmd,
+                    ])
+
+        self.status_label.set_text(f"Exported {len(rows)} tasks to {os.path.basename(target_path)}")
+        return target_path
+
+    def _run_modal_dialog_with_chooser(self, chooser: Gtk.FileChooserDialog) -> Optional[str]:
+        self.dialog_open = True
+        try:
+            if chooser.run() == Gtk.ResponseType.ACCEPT:
+                return chooser.get_filename()
+            return None
+        finally:
+            chooser.destroy()
+            self.dialog_open = False
+
+    def show_features_dialog(self) -> None:
+        dialog = Gtk.Dialog(
+            title=f"Linux Task Killer v{APP_VERSION} — Features & Shortcuts",
+            transient_for=self,
+            modal=True,
+        )
+        dialog.set_default_size(680, 560)
+        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+
+        content = dialog.get_content_area()
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        content.pack_start(scrolled, True, True, 0)
+
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        inner.set_border_width(14)
+        scrolled.add(inner)
+
+        hdr = Gtk.Label()
+        hdr.set_markup(
+            f"<b><big>Linux Task Killer v{GLib.markup_escape_text(APP_VERSION)}</big></b>\n"
+            f"<span>Fast, free, unlimited process &amp; app control with mandatory confirmation.</span>"
+        )
+        hdr.set_xalign(0.0)
+        inner.pack_start(hdr, False, False, 4)
+
+        for title, desc in FEATURE_CATEGORIES:
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            card.get_style_context().add_class("feature-card")
+            t_lbl = Gtk.Label()
+            t_lbl.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
+            t_lbl.set_xalign(0.0)
+            d_lbl = Gtk.Label(label=desc)
+            d_lbl.set_xalign(0.0)
+            d_lbl.set_line_wrap(True)
+            card.pack_start(t_lbl, False, False, 0)
+            card.pack_start(d_lbl, False, False, 0)
+            inner.pack_start(card, False, False, 0)
+
+        sc_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sc_card.get_style_context().add_class("feature-card")
+        sc_title = Gtk.Label()
+        sc_title.set_markup("<b>Keyboard Shortcuts</b>")
+        sc_title.set_xalign(0.0)
+        sc_card.pack_start(sc_title, False, False, 0)
+        grid = Gtk.Grid(column_spacing=18, row_spacing=4)
+        for idx, (keys, desc) in enumerate(SHORTCUTS_LIST):
+            k_lbl = Gtk.Label()
+            k_lbl.set_markup(f"<tt><b>{GLib.markup_escape_text(keys)}</b></tt>")
+            k_lbl.set_xalign(0.0)
+            v_lbl = Gtk.Label(label=desc)
+            v_lbl.set_xalign(0.0)
+            grid.attach(k_lbl, 0, idx, 1, 1)
+            grid.attach(v_lbl, 1, idx, 1, 1)
+        sc_card.pack_start(grid, False, False, 0)
+        inner.pack_start(sc_card, False, False, 0)
+
+        dialog.show_all()
+        self._run_modal_dialog(dialog)
+
     def _show_error(self, title: str, message: str) -> None:
         dialog = Gtk.MessageDialog(
             transient_for=self,
@@ -1245,10 +2668,17 @@ class TaskKillerWindow(Gtk.Window):
 def main() -> None:
     GLib.set_prgname("kill-task")
     GLib.set_application_name("Task Killer")
-    start_all = os.environ.get("TASK_KILLER_START_ALL") == "1"
-    win = TaskKillerWindow(start_all=start_all)
+    start_view = os.environ.get("TASK_KILLER_START_VIEW") or None
+    start_theme = os.environ.get("TASK_KILLER_START_THEME") or None
+    enable_tray = os.environ.get("TASK_KILLER_TRAY") == "1"
+    win = TaskKillerWindow(
+        start_view=start_view,
+        start_theme=start_theme,
+        enable_tray=enable_tray,
+    )
     win.connect("destroy", Gtk.main_quit)
     win.show_all()
+    win._sync_optional_panels()
     Gtk.main()
 
 

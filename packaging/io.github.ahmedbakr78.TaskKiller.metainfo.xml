@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.ahmedbakr78.TaskKiller</id>
+  <name>Linux Task Killer</name>
+  <summary>Fast GUI task manager and safe process killer with White/Dark themes</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.ahmedbakr78">
+    <name>Ahmedbakr78</name>
+  </developer>
+  <description>
+    <p>
+      Linux Task Killer is a fast, lightweight GUI application for Wayland and X11 Linux desktops
+      that groups multi-process desktop apps via systemd cgroup scopes, exposes full process trees,
+      tracks live CPU and RAM telemetry, and always asks for confirmation before terminating tasks.
+    </p>
+    <ul>
+      <li>Apps (Grouped), All Processes, and hierarchical Process Tree views</li>
+      <li>White (Light) Mode, Obsidian Dark Mode, and System theme switching</li>
+      <li>Checkbox multi-selector with live search and quick resource filters</li>
+      <li>Pause/Resume (SIGSTOP/SIGCONT), Renice priority, Kill Process Tree, and CSV/JSON export</li>
+      <li>Critical desktop session and ancestor warnings with 1.3s survivor Force Kill recovery</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.ahmedbakr78.TaskKiller.desktop</launchable>
+  <url type="homepage">https://ahmedbakr78.github.io/linux-task-killer/</url>
+  <url type="vcs-browser">https://github.com/Ahmedbakr78/linux-task-killer</url>
+  <releases>
+    <release version="2.0.0" date="2026-11-29">
+      <description>
+        <p>Major release adding White and Dark themes, pure /proc telemetry engine, Process Tree view, Pause/Resume, Renice, Process Inspector, CSV/JSON export, and AppImage/DEB packaging.</p>
+      </description>
+    </release>
+    <release version="1.0.0" date="2026-11-28">
+      <description>
+        <p>Initial release with GTK 3 GUI, Zenity fallback, and checkbox multi-selector.</p>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

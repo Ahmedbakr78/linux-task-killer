@@ -1,97 +1,68 @@
-# Usage & Multi-Selector Guide
+# Usage & Power Features Guide (v2.0.0)
 
-This guide covers all day-to-day workflows in **Linux Task Killer** ([kill-task.sh](../kill-task.sh)).
+This guide covers all controls, views, themes, and power actions in **Linux Task Killer v2.0.0**.
 
 ---
 
-## 1. Launching Task Killer
+## 1. Launching Options
 
 ```bash
-# Default GTK 3 interface (Apps view)
+# Default GTK 3 interface (remembers your last settings)
 ./kill-task.sh
 
-# Start directly in All Processes view
+# Launch directly in White (Light) or Dark Mode
+./kill-task.sh --theme=light
+./kill-task.sh --theme=dark
+
+# Launch directly in Apps, All Processes, or Tree view
+./kill-task.sh --apps
 ./kill-task.sh --all
+./kill-task.sh --tree
 
-# Force the Zenity checklist interface
+# Enable optional system tray icon
+./kill-task.sh --tray
+
+# Use the Zenity checklist fallback
 ./kill-task.sh --zenity
-
-# Print CLI help
-./kill-task.sh --help
 ```
 
-If you installed via `./install.sh`, you can also run `kill-task` from any terminal or launch **Task Killer** from your desktop application menu.
+---
+
+## 2. Switching White (Light), Dark & System Themes
+
+Click the theme button in the HeaderBar (`☀ White` / `🌙 Dark` / `⚙ System`) or press **`Ctrl+T`**, or pick any theme from the `⋮` menu. Your theme preference is saved automatically to `~/.config/linux-task-killer/settings.json`.
 
 ---
 
-## 2. View Modes
+## 3. View Modes & Quick Filters
 
-Use the segmented switcher in the top-left of the header bar:
+### View Switcher
+- **Apps**: Groups multi-process apps (e.g., browsers, IDEs, Flatpaks, Snaps) cleanly into one row with process counts.
+- **All**: Lists every individual user-owned PID.
+- **Tree**: Displays an expandable parent → child process hierarchy. Typing in the search bar automatically keeps ancestor nodes visible and expands matching branches.
 
-- **Apps** *(default)*:
-  - Groups multi-process apps (for example browsers, editors, Flatpak apps, SSH sessions) into a single row showing the app icon, friendly name, process count (`(14 processes)`), main PID, combined CPU %, and combined memory.
-  - Hides low-level desktop plumbing (`systemd`, `dbus-daemon`, `gvfs*`, `gsd-*`, `pipewire`, etc.) to keep the list clean.
-- **All Processes**:
-  - Lists every individual process owned by your user.
-  - Marks critical desktop/session processes with a `[system]` tag.
-
----
-
-## 3. Selecting Tasks (Multi-Selector & Single Selection)
-
-### Method A: Checkbox Multi-Selector (Recommended for Multiple Tasks)
-
-1. Click the checkbox in the **Select** (leftmost) column next to any tasks you want to close.
-2. Notice the bottom status bar updates with the checked count, total child processes, and combined RAM, and the red action button updates to **`Kill N Tasks...`**.
-3. Use bulk controls at any time:
-   - **Header checkbox** (top of the `Select` column): Toggles all currently visible rows.
-   - **Select All** button (or `Ctrl+A` when search is not focused): Checks all currently visible rows.
-   - **Clear** button: Unchecks every checked task.
-   - **Spacebar**: Toggles checkboxes for any currently highlighted rows.
-
-### Method B: Search-Then-Select Workflow
-
-1. Press `Ctrl+F` (or click the search bar) and type a filter such as `python`, `chrome`, or a PID.
-2. The list filters immediately as you type.
-3. Click **Select All** (or the header checkbox) — **only the matching visible tasks** are checked.
-4. Clear the search (`Esc` or backspace) — your checked items stay checked!
-
-### Method C: Quick Single-Row Kill
-
-If **no checkboxes** are checked:
-- Click a row and click **Kill Task...** (or press `Delete`), **or**
-- Double-click a row (or press `Enter` on a focused row) to immediately open the confirmation dialog for that task.
-
-*(When one or more checkboxes are already checked, double-clicking a row safely toggles that row's checkbox instead of triggering a kill.)*
+### Quick-Filter Chips
+Located beside the search entry:
+- **All**: Show every task matching the search box.
+- **CPU >=5%**: Show active CPU-intensive tasks.
+- **RAM >=100M**: Show memory-heavy tasks (`>= 100 MB`).
+- **Paused/Z**: Show stopped/paused (`T`) and zombie (`Z`) tasks.
 
 ---
 
-## 4. Confirmation Dialog & Killing Behavior
+## 4. Multi-Selector, Pause/Resume, Renice & Kill Tree
 
-Clicking **Kill Task...** / **Kill N Tasks...** always opens a confirmation dialog asking:
-
-> **Do you want to kill "AppName"?** *(or "Do you want to kill these N tasks?")*
-
-You have three choices:
-
-1. **Cancel** *(focused by default)* — Aborts with no signal sent.
-2. **Kill (`SIGTERM`)** — Requests a clean shutdown so the app can flush files and close gracefully.
-   - If any targeted non-zombie processes are still alive after **1.3 seconds**, a follow-up dialog asks whether you want to **Force Kill (`SIGKILL`)** the remaining process(es).
-3. **Force Kill (`SIGKILL`)** — Immediately terminates unresponsive/frozen tasks at the kernel level (targets all PIDs in grouped apps).
+- **Checkbox Multi-Selector**: Click checkboxes in the first column, toggle all visible items via the header checkbox or **`Ctrl+A`**, press **`Space`** to toggle highlighted rows, or click **Clear**.
+- **Kill Task(s)...**: Opens the mandatory confirmation prompt (*Cancel* focused by default) with **Kill (`SIGTERM`)** and **Force Kill (`SIGKILL`)**, plus a 1.3s survivor Force Kill check.
+- **Kill Tree...**: Recursively collects all descendant child PIDs of selected task(s) and asks confirmation before terminating the entire subtree.
+- **Pause / Resume**: Sends `SIGSTOP` to freeze heavy jobs temporarily and `SIGCONT` to resume them (paused rows display `[Paused]`).
+- **Right-Click Context Menu**: Access **Kill Selected**, **Kill Process Tree**, **Pause/Resume**, **Set Priority (Renice)** (`-5`, `0`, `+10`, `+19`), **Inspect Details**, **Copy PID**, **Copy Command**, and **Open Executable Folder**.
 
 ---
 
-## 5. Sorting, Refreshing & Tooltips
+## 5. Process Inspector, Telemetry & Snapshot Export
 
-- **Sort columns**: Click **Task / App**, **PID**, **CPU**, **Memory**, or **Command** headers to toggle ascending/descending sort (default: **Memory** descending).
-- **Tooltips**: Hover over any row to inspect the full untruncated command line, process count, PID, CPU %, and memory usage.
-- **Auto-refresh**: Enabled by default (`Auto` toggle in header bar, every 3 seconds). Automatically pauses while any confirmation/error dialog is open, and preserves your checked boxes, selection highlight, and scroll position. Press `F5` or `Ctrl+R` (or click the refresh icon) to refresh immediately.
-
----
-
-## 6. Zenity Fallback Mode
-
-When launched with `--zenity` (or on systems without `python3-gi`):
-- A checklist dialog lists all user processes sorted by memory.
-- Check one or more boxes in the `Select` column and click **Kill Selected...** (or click **Refresh** to reload the list).
-- Confirm with **Kill (`SIGTERM`)**, **Force Kill (`SIGKILL`)**, or **Cancel**.
+- **Telemetry Strip**: Live 36-point Cairo CPU sparkline, RAM usage bar, Swap readout, and 1m Load Average. Change speed via the HeaderBar selector (`1s`, `2s`, `3s`, `5s`, `Paused`).
+- **Inspector Drawer (`Ctrl+I` or `Inspector` button)**: Displays PPID, PGID, State, Threads, Nice, Uptime, Cgroup Scope, Executable path, and full Command line.
+- **Export (`⋮` Menu)**: Export all currently visible tasks to **CSV** or **JSON**.
+- **Features Showcase (`✨ Features`)**: View all features and keyboard shortcuts right inside the app.

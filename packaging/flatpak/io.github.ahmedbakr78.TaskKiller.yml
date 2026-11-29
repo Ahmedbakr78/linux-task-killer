@@ -1,0 +1,26 @@
+# Reference Flatpak manifest for Linux Task Killer.
+# Note: Because Flatpak isolates /proc inside a PID namespace, AppImage or .deb is
+# recommended for native host-wide process inspection and termination without
+# flatpak-spawn --host bridging.
+app-id: io.github.ahmedbakr78.TaskKiller
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+command: kill-task
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --talk-name=org.freedesktop.Flatpak
+  - --filesystem=host:ro
+modules:
+  - name: linux-task-killer
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 kill-task.sh /app/bin/kill-task
+      - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.desktop /app/share/applications/io.github.ahmedbakr78.TaskKiller.desktop
+      - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.metainfo.xml /app/share/metainfo/io.github.ahmedbakr78.TaskKiller.metainfo.xml
+      - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.svg /app/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg
+    sources:
+      - type: dir
+        path: ../..

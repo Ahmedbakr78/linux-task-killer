@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Linux Task Killer — Safe GUI Task Manager &amp; Multi-Selector (.sh)</title>
-  <meta name="description" content="A fast, zero-dependency single-file .sh GUI task killer for Linux (Wayland & X11) with GTK 3, Zenity checklist fallback, app cgroup grouping, checkbox multi-selection, and mandatory confirmation.">
+  <title>Linux Task Killer v2.0.0 — Fast GUI Task Manager (White &amp; Dark Mode, AppImage &amp; DEB)</title>
+  <meta name="description" content="Blazing-fast Linux GUI Task Killer v2.0.0 with White & Dark themes, pure /proc telemetry, Process Tree, multi-selector checkboxes, Pause/Resume, Renice, Kill Tree, AppImage and DEB.">
   <style>
     :root {
       --bg: #090d16;
       --bg-card: #111827;
       --bg-elevated: #172033;
-      --border: rgba(148, 163, 184, 0.16);
+      --border: rgba(148, 163, 184, 0.18);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --blue: #38bdf8;
@@ -18,255 +18,229 @@
       --red: #f43f5e;
       --green: #22c55e;
       --amber: #f59e0b;
+      --code-bg: #060911;
       --radius: 14px;
+    }
+    html[data-theme="light"] {
+      --bg: #f8fafc;
+      --bg-card: #ffffff;
+      --bg-elevated: #eef2f7;
+      --border: rgba(15, 23, 42, 0.14);
+      --text: #0f172a;
+      --muted: #475569;
+      --blue: #2563eb;
+      --indigo: #4f46e5;
+      --red: #dc2626;
+      --green: #16a34a;
+      --amber: #d97706;
+      --code-bg: #0f172a;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
-                  radial-gradient(circle at 85% 20%, rgba(244, 63, 94, 0.10), transparent 36%),
-                  var(--bg);
+      background: var(--bg);
       color: var(--text);
       line-height: 1.65;
+      transition: background 0.2s, color 0.2s;
     }
-
     a { color: var(--blue); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    .container { max-width: 1140px; margin: 0 auto; padding: 0 24px; }
 
-    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
-
-    /* Nav */
     header.nav {
       position: sticky; top: 0; z-index: 40;
       backdrop-filter: blur(12px);
-      background: rgba(9, 13, 22, 0.82);
+      background: color-mix(in srgb, var(--bg) 86%, transparent);
       border-bottom: 1px solid var(--border);
     }
-    .nav-inner {
-      display: flex; align-items: center; justify-content: space-between;
-      height: 64px; gap: 16px;
-    }
+    .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
     .brand { font-weight: 800; font-size: 1.08rem; color: var(--text); display: flex; align-items: center; gap: 10px; }
     .brand-dot { width: 10px; height: 10px; border-radius: 999px; background: linear-gradient(135deg, var(--blue), var(--red)); }
-    .nav-links { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; font-size: 0.92rem; }
+    .nav-links { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 0.92rem; }
     .nav-links a { color: var(--muted); }
     .nav-links a:hover { color: var(--text); text-decoration: none; }
 
-    /* Hero */
-    .hero { padding: 64px 0 40px; text-align: center; }
+    .theme-pill {
+      background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+
+    .hero { padding: 56px 0 32px; text-align: center; }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 6px 14px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #7dd3fc; font-size: 0.85rem; font-weight: 600; margin-bottom: 18px;
+      background: color-mix(in srgb, var(--blue) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--blue) 35%, transparent);
+      color: var(--blue); font-size: 0.85rem; font-weight: 600; margin-bottom: 18px;
     }
-    h1 {
-      font-size: clamp(2.1rem, 4.4vw, 3.4rem);
-      font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 16px;
-    }
-    .gradient-text {
-      background: linear-gradient(90deg, #38bdf8, #818cf8, #fb7185);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-    }
-    .hero p.lead {
-      max-width: 760px; margin: 0 auto 28px; color: var(--muted); font-size: 1.12rem;
-    }
-    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 28px; }
+    h1 { font-size: clamp(2.1rem, 4.4vw, 3.4rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin-bottom: 16px; }
+    .gradient-text { background: linear-gradient(90deg, var(--blue), var(--indigo), var(--red)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hero p.lead { max-width: 790px; margin: 0 auto 28px; color: var(--muted); font-size: 1.1rem; }
+    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 24px; }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 11px 20px; border-radius: 10px; font-weight: 600; font-size: 0.95rem;
-      border: 1px solid var(--border); cursor: pointer; transition: transform .12s, background .15s;
+      padding: 11px 18px; border-radius: 10px; font-weight: 600; font-size: 0.93rem;
+      border: 1px solid var(--border); cursor: pointer;
     }
-    .btn:hover { transform: translateY(-1px); text-decoration: none; }
     .btn-primary { background: linear-gradient(135deg, #2563eb, #4f46e5); border-color: transparent; color: #fff; }
     .btn-secondary { background: var(--bg-elevated); color: var(--text); }
-    .btn-danger { background: #e11d48; border-color: transparent; color: #fff; }
-    .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .btn-danger { background: var(--red); border-color: transparent; color: #fff; }
+    .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .install-box {
-      max-width: 720px; margin: 0 auto;
-      background: #060911; border: 1px solid var(--border); border-radius: 12px;
-      display: flex; align-items: center; justify-content: space-between;
+      max-width: 760px; margin: 0 auto; background: var(--code-bg); border: 1px solid var(--border);
+      border-radius: 12px; display: flex; align-items: center; justify-content: space-between;
       padding: 12px 16px; gap: 12px; text-align: left;
     }
-    .install-box code {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.88rem; color: #e2e8f0; overflow-x: auto; white-space: nowrap;
-    }
-    .copy-btn {
-      background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
-      padding: 6px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
-    }
+    .install-box code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86rem; color: #e2e8f0; overflow-x: auto; white-space: nowrap; }
+    .copy-btn { background: #1e293b; color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); padding: 6px 12px; border-radius: 8px; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+
+    section { padding: 44px 0; }
+    .section-title { font-size: 1.75rem; font-weight: 750; margin-bottom: 8px; letter-spacing: -0.02em; }
+    .section-sub { color: var(--muted); margin-bottom: 22px; }
 
     /* Interactive Demo */
-    section { padding: 48px 0; }
-    .section-title { font-size: 1.75rem; font-weight: 750; margin-bottom: 8px; letter-spacing: -0.02em; }
-    .section-sub { color: var(--muted); margin-bottom: 24px; }
-
     .demo-window {
-      background: #141923; border: 1px solid rgba(148, 163, 184, 0.24);
-      border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      position: relative;
+      background: var(--bg-card); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); position: relative;
     }
     .demo-header {
-      background: #1a2130; padding: 10px 16px;
+      background: var(--bg-elevated); padding: 10px 16px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
       border-bottom: 1px solid var(--border);
     }
-    .seg { display: inline-flex; background: #0f1522; border-radius: 8px; padding: 2px; border: 1px solid var(--border); }
-    .seg button {
-      border: 0; background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 6px;
-      font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    .seg { display: inline-flex; background: var(--bg); border-radius: 8px; padding: 2px; border: 1px solid var(--border); }
+    .seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 11px; border-radius: 6px; font-size: 0.83rem; font-weight: 600; cursor: pointer; }
+    .seg button.active { background: var(--blue); color: #fff; }
+    .telemetry-strip {
+      background: var(--bg-elevated); padding: 8px 16px; border-bottom: 1px solid var(--border);
+      display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 0.84rem; color: var(--muted);
     }
-    .seg button.active { background: #263147; color: var(--text); }
-    .win-title { text-align: center; }
-    .win-title strong { display: block; font-size: 0.92rem; }
-    .win-title span { font-size: 0.76rem; color: var(--muted); }
-    .win-dots { display: flex; gap: 7px; }
-    .win-dots span { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
-
-    .demo-search { padding: 10px 14px; border-bottom: 1px solid var(--border); background: #121722; }
+    .demo-search {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--bg-card);
+      display: flex; gap: 8px; flex-wrap: wrap;
+    }
     .demo-search input {
-      width: 100%; background: #0b0f18; border: 1px solid var(--border); color: var(--text);
+      flex: 1; min-width: 220px; background: var(--bg); border: 1px solid var(--border); color: var(--text);
       border-radius: 8px; padding: 8px 12px; font-size: 0.9rem; outline: none;
     }
-    .demo-search input:focus { border-color: var(--blue); }
-
-    .demo-table-wrap { overflow-x: auto; }
-    table.demo-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    table.demo-table th, table.demo-table td {
-      padding: 9px 12px; text-align: left; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-    }
-    table.demo-table th { color: var(--muted); font-weight: 600; font-size: 0.82rem; background: #141a26; }
-    table.demo-table tr:hover td { background: rgba(56, 189, 248, 0.07); }
+    table.demo-table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
+    table.demo-table th, table.demo-table td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    table.demo-table th { color: var(--muted); font-weight: 600; font-size: 0.81rem; background: var(--bg-elevated); }
     table.demo-table td.num, table.demo-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
     .tag-sys { font-size: 0.75rem; color: var(--amber); margin-left: 6px; }
+    .tag-paused { font-size: 0.75rem; color: var(--blue); margin-left: 6px; }
     .tag-sub { font-size: 0.78rem; color: var(--muted); margin-left: 4px; }
 
     .demo-footer {
-      background: #1a2130; padding: 10px 14px;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      background: var(--bg-elevated); padding: 10px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
       border-top: 1px solid var(--border);
     }
-    .demo-footer-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .demo-footer-left, .demo-footer-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .mini-btn {
-      background: #242e42; color: var(--text); border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
       padding: 5px 11px; border-radius: 7px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
     .mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .demo-status { font-size: 0.84rem; color: var(--muted); }
 
-    /* Modal inside demo */
-    .demo-modal-backdrop {
-      position: absolute; inset: 0; background: rgba(4, 7, 15, 0.72);
-      display: none; align-items: center; justify-content: center; padding: 16px;
-    }
+    .demo-modal-backdrop { position: absolute; inset: 0; background: rgba(4, 7, 15, 0.72); display: none; align-items: center; justify-content: center; padding: 16px; }
     .demo-modal-backdrop.open { display: flex; }
-    .demo-modal {
-      background: #1c2436; border: 1px solid rgba(148, 163, 184, 0.28);
-      border-radius: 14px; max-width: 480px; width: 100%; padding: 20px;
-      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.6);
-    }
-    .demo-modal h3 { font-size: 1.08rem; margin-bottom: 10px; }
-    .demo-modal pre {
-      white-space: pre-wrap; font-family: inherit; font-size: 0.86rem; color: #cbd5e1;
-      background: #111726; padding: 10px 12px; border-radius: 8px; margin-bottom: 14px;
-    }
+    .demo-modal { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; max-width: 480px; width: 100%; padding: 20px; }
+    .demo-modal pre { white-space: pre-wrap; font-family: inherit; font-size: 0.86rem; background: var(--bg-elevated); padding: 10px 12px; border-radius: 8px; margin: 10px 0 14px; }
     .demo-modal-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
-    /* Cards & Grids */
-    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 18px; }
-    .card {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 20px;
-    }
-    .card h3 { font-size: 1.05rem; margin-bottom: 8px; color: var(--text); }
-    .card p { color: var(--muted); font-size: 0.92rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+    .card h3 { font-size: 1.02rem; margin-bottom: 6px; }
+    .card p { color: var(--muted); font-size: 0.9rem; }
 
-    .diagram-card {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 20px; margin-bottom: 22px; overflow-x: auto;
-    }
-    .diagram-card h3 { margin-bottom: 12px; font-size: 1.1rem; }
-
+    .diagram-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; overflow-x: auto; }
     .ref-table { width: 100%; border-collapse: collapse; background: var(--bg-card); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
-    .ref-table th, .ref-table td { padding: 11px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.9rem; }
-    .ref-table th { background: var(--bg-elevated); color: var(--text); }
-    .ref-table td code { background: #0b1020; padding: 2px 7px; border-radius: 6px; color: #7dd3fc; }
-
-    footer {
-      border-top: 1px solid var(--border); padding: 32px 0; text-align: center; color: var(--muted); font-size: 0.9rem;
-    }
+    .ref-table th, .ref-table td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; font-size: 0.9rem; }
+    .ref-table th { background: var(--bg-elevated); }
+    footer { border-top: 1px solid var(--border); padding: 30px 0; text-align: center; color: var(--muted); font-size: 0.9rem; }
   </style>
 </head>
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#top" class="brand"><span class="brand-dot"></span> Linux Task Killer</a>
+      <a href="#top" class="brand"><span class="brand-dot"></span> Linux Task Killer v2.0.0</a>
       <nav class="nav-links">
-        <a href="#demo">Interactive Demo</a>
-        <a href="#features">Features</a>
+        <a href="#demo">Live Preview</a>
+        <a href="#features">All Features</a>
+        <a href="#packages">AppImage &amp; DEB</a>
         <a href="#diagrams">Diagrams</a>
-        <a href="#shortcuts">Shortcuts</a>
-        <a href="https://github.com/Ahmedbakr78/linux-task-killer" target="_blank" rel="noopener">GitHub Repo</a>
+        <button class="theme-pill" id="site-theme-btn" onclick="toggleSiteTheme()">☀ White Mode</button>
       </nav>
     </div>
   </header>
 
   <main id="top" class="container">
     <section class="hero">
-      <div class="pill">v1.0.0 · Wayland &amp; X11 · GTK 3 + Zenity Checklist</div>
-      <h1>Kill Linux App Tasks <span class="gradient-text">Safely &amp; Visually</span></h1>
+      <div class="pill">v2.0.0 · White &amp; Dark Themes · Pure /proc Engine · AppImage &amp; DEB</div>
+      <h1>Fastest Linux Task Killer with <span class="gradient-text">White &amp; Dark Modes</span></h1>
       <p class="lead">
-        A single-file <code>.sh</code> GUI task killer for Linux desktops. Groups multi-process apps via systemd cgroups,
-        adds a checkbox multi-selector, protects critical session processes, and always asks before killing.
+        Pure <code>/proc</code> telemetry, Apps / All / Tree views, checkbox multi-selection, Pause &amp; Resume, Renice priority,
+        Kill Process Tree, Process Inspector, CSV/JSON export, and mandatory kill confirmation — shipped as an AppImage, <code>.deb</code>, and standalone <code>.sh</code>.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download Release v1.0.0</a>
-        <a class="btn btn-secondary" href="https://github.com/Ahmedbakr78/linux-task-killer" target="_blank" rel="noopener">View Source on GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download AppImage / DEB (v2.0.0)</a>
+        <a class="btn btn-secondary" href="https://github.com/Ahmedbakr78/linux-task-killer" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
       <div class="install-box">
-        <code id="install-cmd">git clone https://github.com/Ahmedbakr78/linux-task-killer.git &amp;&amp; cd linux-task-killer &amp;&amp; ./kill-task.sh</code>
+        <code id="install-cmd">./Linux_Task_Killer-2.0.0-x86_64.AppImage   # or: ./kill-task.sh --theme=light</code>
         <button class="copy-btn" onclick="copyInstall()">Copy</button>
       </div>
     </section>
 
     <section id="demo">
-      <h2 class="section-title">Interactive Multi-Selector Preview</h2>
-      <p class="section-sub">Try toggling <strong>Apps</strong> vs <strong>All Processes</strong>, filtering, checking boxes, and clicking <strong>Kill</strong> to preview the safety confirmation prompt.</p>
+      <h2 class="section-title">Interactive v2.0.0 Preview (Switch White / Dark Above!)</h2>
+      <p class="section-sub">Test White &amp; Dark themes, Apps / All / Tree modes, quick filters, Pause/Resume, checkboxes, and confirmation dialogs.</p>
 
       <div class="demo-window">
         <div class="demo-header">
           <div class="seg">
-            <button id="mode-apps" class="active" onclick="setDemoMode(true)">Apps</button>
-            <button id="mode-all" onclick="setDemoMode(false)">All Processes</button>
+            <button id="mode-apps" class="active" onclick="setDemoMode('apps')">Apps</button>
+            <button id="mode-all" onclick="setDemoMode('all')">All</button>
+            <button id="mode-tree" onclick="setDemoMode('tree')">Tree</button>
           </div>
-          <div class="win-title">
-            <strong>Task Killer</strong>
-            <span id="demo-subtitle">6 running apps</span>
+          <strong id="demo-subtitle">6 apps · 148 user PIDs</strong>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="mini-btn" onclick="toggleSiteTheme()" id="demo-theme-btn">☀ White / 🌙 Dark</button>
           </div>
-          <div class="win-dots">
-            <span style="background:#f59e0b"></span>
-            <span style="background:#22c55e"></span>
-            <span style="background:#f43f5e"></span>
-          </div>
+        </div>
+
+        <div class="telemetry-strip">
+          <span><strong>CPU:</strong> 14.8% (20 cores)</span>
+          <span><strong>RAM:</strong> 7.4 / 15.3 GB (48%)</span>
+          <span><strong>Swap:</strong> 0.0 / 2.0 GB</span>
+          <span><strong>Load:</strong> 1.18</span>
         </div>
 
         <div class="demo-search">
-          <input id="demo-search-input" type="text" placeholder="Search by task name, PID, or command (Ctrl+F)..." oninput="renderDemoTable()">
+          <input id="demo-search-input" type="text" placeholder="Search by task, PID, state, cgroup, or command..." oninput="renderDemoTable()">
+          <div class="seg">
+            <button id="qf-all" class="active" onclick="setQuickFilter('all')">All</button>
+            <button id="qf-cpu" onclick="setQuickFilter('cpu')">CPU ≥5%</button>
+            <button id="qf-ram" onclick="setQuickFilter('ram')">RAM ≥100M</button>
+            <button id="qf-paused" onclick="setQuickFilter('paused')">Paused</button>
+          </div>
         </div>
 
-        <div class="demo-table-wrap">
+        <div style="overflow-x:auto">
           <table class="demo-table">
             <thead>
               <tr>
-                <th style="width:42px"><input id="demo-header-cb" type="checkbox" title="Select / Deselect visible" onchange="toggleVisible(this.checked)"></th>
+                <th style="width:40px"><input id="demo-header-cb" type="checkbox" onchange="toggleVisible(this.checked)"></th>
                 <th>Task / App</th>
                 <th class="num">PID</th>
+                <th>State</th>
                 <th class="num">CPU</th>
                 <th class="num">Memory</th>
+                <th>Uptime</th>
                 <th>Command</th>
               </tr>
             </thead>
@@ -280,7 +254,10 @@
             <button class="mini-btn" id="demo-clear-btn" onclick="clearDemo()" disabled>Clear</button>
             <span class="demo-status" id="demo-status">Check boxes to select multiple tasks</span>
           </div>
-          <button class="btn btn-danger" id="demo-kill-btn" onclick="openDemoModal()" disabled>Kill Task...</button>
+          <div class="demo-footer-right">
+            <button class="mini-btn" id="demo-pause-btn" onclick="toggleDemoPause()" disabled>Pause / Resume</button>
+            <button class="btn btn-danger" style="padding:6px 14px;font-size:0.86rem" id="demo-kill-btn" onclick="openDemoModal()" disabled>Kill Task...</button>
+          </div>
         </div>
 
         <div class="demo-modal-backdrop" id="demo-modal-bg">
@@ -298,107 +275,52 @@
     </section>
 
     <section id="features">
-      <h2 class="section-title">Built for Real Linux Desktops</h2>
-      <p class="section-sub">Engineered for Zorin OS, Ubuntu, Fedora, and GNOME/Wayland environments without third-party packages.</p>
+      <h2 class="section-title">Complete Feature List (Free &amp; Unlimited)</h2>
+      <p class="section-sub">25 built-in capabilities designed for speed, safety, and full user control.</p>
       <div class="grid-3">
-        <div class="card">
-          <h3>Cgroup v2 App Grouping</h3>
-          <p>Reads <code>/proc/&lt;pid&gt;/cgroup</code> scopes (<code>app-flatpak-*</code>, <code>app-gnome-*</code>, <code>snap.*</code>) and <code>Gio.DesktopAppInfo</code> so multi-process apps appear as one clean row.</p>
-        </div>
-        <div class="card">
-          <h3>Checkbox Multi-Selector</h3>
-          <p>Check multiple tasks, filter by keyword, click <strong>Select All</strong> on visible matches, and kill multiple apps at once with live total memory tracking.</p>
-        </div>
-        <div class="card">
-          <h3>Always Asks Before Killing</h3>
-          <p>Displays a confirmation prompt with <strong>Cancel</strong> focused by default, offering polite <strong>SIGTERM</strong> or immediate <strong>SIGKILL</strong>.</p>
-        </div>
-        <div class="card">
-          <h3>1.3s Survivor Recovery</h3>
-          <p>After sending <code>SIGTERM</code> to group root PIDs, automatically ignores <code>Z</code> zombies and prompts to <strong>Force Kill</strong> any frozen survivor.</p>
-        </div>
-        <div class="card">
-          <h3>Session &amp; Ancestor Warnings</h3>
-          <p>Flags critical desktop services (<code>gnome-shell</code>, <code>pipewire</code>, <code>dbus-daemon</code>) and script ancestors so you never accidentally kill your own session.</p>
-        </div>
-        <div class="card">
-          <h3>Automatic Zenity Fallback</h3>
-          <p>Falls back smoothly to <code>zenity --list --checklist</code> whenever PyGObject GTK 3 is unavailable or when launched with <code>--zenity</code>.</p>
-        </div>
+        <div class="card"><h3>☀ White &amp; 🌙 Dark Themes</h3><p>Full custom GTK 3 CSS stylesheets for crisp White (Light) Mode, Obsidian Dark Mode, or System Theme (`Ctrl+T`), persisted in settings.</p></div>
+        <div class="card"><h3>⚡ Pure /proc Speed Engine</h3><p>Direct `/proc` reads with `(pid, starttime)` metadata caching and flicker-free in-place `TreeStore` updates.</p></div>
+        <div class="card"><h3>📊 Live Telemetry &amp; Sparkline</h3><p>Cairo 36-point CPU graph, RAM &amp; Swap progress indicators, load average, and `1s`–`5s` refresh selector.</p></div>
+        <div class="card"><h3>🌳 Apps, All &amp; Tree Views</h3><p>Cgroup v2 app grouping, flat individual PIDs, and expandable parent-child process trees.</p></div>
+        <div class="card"><h3>☑ Multi-Selector &amp; Quick Filters</h3><p>Checkboxes, Select All visible matches, `Ctrl+A`, `Space`, plus 1-click filters for CPU ≥5%, RAM ≥100M, and Paused/Z.</p></div>
+        <div class="card"><h3>⏸ Pause, Renice &amp; Kill Tree</h3><p>Freeze/resume tasks (`SIGSTOP`/`SIGCONT`), adjust niceness (`-5`..`+19`), or kill entire descendant subtrees.</p></div>
+        <div class="card"><h3>🔍 Inspector &amp; CSV/JSON Export</h3><p>Toggleable Process Inspector (`Ctrl+I`), clipboard copy, Open Executable Folder, and snapshot export.</p></div>
+        <div class="card"><h3>🛡 Mandatory Confirm &amp; Recovery</h3><p>Cancel-first confirmation, core desktop/ancestor warnings, and 1.3s non-zombie Force Kill recovery.</p></div>
+        <div class="card"><h3>🔔 Tray &amp; Zenity Fallback</h3><p>Desktop notifications (`libnotify`), optional `--tray` mode, and `zenity --list --checklist` fallback.</p></div>
       </div>
+    </section>
+
+    <section id="packages">
+      <h2 class="section-title">Packages: AppImage, DEB &amp; Flatpak</h2>
+      <p class="section-sub">Why AppImage and `.deb` are ideal over Flatpak for host process management.</p>
+      <table class="ref-table">
+        <tr><th>Format</th><th>Artifact</th><th>Notes</th></tr>
+        <tr><td><strong>AppImage (Recommended)</strong></td><td><code>Linux_Task_Killer-2.0.0-x86_64.AppImage</code></td><td>Runs on any Linux distro with full host `/proc` &amp; signaling access; zero installation.</td></tr>
+        <tr><td><strong>Debian / Ubuntu / Zorin</strong></td><td><code>linux-task-killer_2.0.0_all.deb</code></td><td>Native package integrating into `/usr/bin/kill-task` and application menu.</td></tr>
+        <tr><td><strong>Flatpak Manifest</strong></td><td><code>packaging/flatpak/io.github.ahmedbakr78.TaskKiller.yml</code></td><td>Reference manifest (note: Flatpak isolates `/proc` inside a PID namespace).</td></tr>
+      </table>
     </section>
 
     <section id="diagrams">
-      <h2 class="section-title">Architecture &amp; Safety Diagrams</h2>
-      <p class="section-sub">Visual walkthrough of how <code>kill-task.sh</code> discovers processes, groups apps, and executes safe kills.</p>
-
+      <h2 class="section-title">v2.0.0 Architecture Diagram</h2>
       <div class="diagram-card">
-        <h3>1. Runtime Backend &amp; GTK 3 Pipeline</h3>
         <pre class="mermaid">
 flowchart LR
-    Start["kill-task.sh"] --> Check{"python3 + Gtk 3.0 &amp; not --zenity?"}
-    Check -- "Yes" --> GTK["TaskKillerWindow (GTK 3)"]
-    Check -- "No" --> Zenity["run_zenity_fallback (--checklist)"]
-    GTK --> Proc["numeric ps + /proc/pid/{comm,cmdline,cgroup}"]
-    Proc --> Desktop["Gio.DesktopAppInfo + Cgroup Scopes"]
-    Desktop --> Model["ListStore -> TreeModelFilter -> TreeModelSort"]
-    Model --> Confirm["Modal Confirmation (Cancel default)"]
+    Proc["Pure /proc Scanner + (pid,starttime) Cache"] --> Telemetry["CpuSparkline + RAM/Swap Bar"]
+    Proc --> Store["Unified Gtk.TreeStore (Apps / All / Tree)"]
+    Theme["White / Dark / System CSS Engine"] --> Store
+    Store --> Multi["Checkbox Multi-Selector &amp; Quick Filters"]
+    Multi --> Actions["Pause / Renice / Kill / Kill Tree / CSV &amp; JSON"]
+    Actions --> Confirm["Mandatory Modal Confirm (Cancel Default) + 1.3s Survivor Check"]
         </pre>
-      </div>
-
-      <div class="diagram-card">
-        <h3>2. Two-Stage Kill &amp; Survivor Verification</h3>
-        <pre class="mermaid">
-sequenceDiagram
-    actor User
-    participant GUI as "TaskKillerWindow"
-    participant Kernel as "/proc &amp; os.kill"
-    User->>GUI: Check tasks &amp; click Kill
-    GUI->>User: Ask "Do you want to kill ...?" (Cancel default)
-    User->>GUI: Choose Kill (SIGTERM)
-    GUI->>Kernel: Signal root_pids (SIGTERM)
-    GUI->>Kernel: Check _is_pid_alive after 1.3s (skip 'Z' zombies)
-    alt Frozen survivors detected
-        GUI->>User: Ask "Still running — Force Kill (SIGKILL)?"
-        User->>GUI: Force Kill
-        GUI->>Kernel: Signal survivors (SIGKILL)
-    end
-        </pre>
-      </div>
-    </section>
-
-    <section id="shortcuts">
-      <h2 class="section-title">CLI Flags &amp; Keyboard Shortcuts</h2>
-      <p class="section-sub">Fast keyboard navigation and command-line flags.</p>
-      <div class="grid-3">
-        <div class="card" style="grid-column: span 1;">
-          <h3>CLI Options</h3>
-          <table class="ref-table">
-            <tr><td><code>./kill-task.sh</code></td><td>GTK 3 Apps view</td></tr>
-            <tr><td><code>--all</code></td><td>All Processes view</td></tr>
-            <tr><td><code>--zenity</code></td><td>Zenity checklist UI</td></tr>
-            <tr><td><code>--help</code></td><td>Show usage help</td></tr>
-          </table>
-        </div>
-        <div class="card" style="grid-column: span 2;">
-          <h3>Keyboard Shortcuts</h3>
-          <table class="ref-table">
-            <tr><td><code>Ctrl+F</code></td><td>Focus live search bar</td><td><code>Ctrl+A</code></td><td>Check all visible rows</td></tr>
-            <tr><td><code>Space</code></td><td>Toggle highlighted checkboxes</td><td><code>Delete</code></td><td>Kill checked / highlighted</td></tr>
-            <tr><td><code>F5</code> / <code>Ctrl+R</code></td><td>Refresh task list</td><td><code>Esc</code></td><td>Clear search query</td></tr>
-          </table>
-        </div>
       </div>
     </section>
   </main>
 
   <footer>
     <div class="container">
-      Built by <a href="https://github.com/Ahmedbakr78" target="_blank" rel="noopener">Ahmedbakr78</a> ·
-      <a href="https://github.com/Ahmedbakr78/linux-task-killer/blob/main/docs/ARCHITECTURE.md">Architecture</a> ·
-      <a href="https://github.com/Ahmedbakr78/linux-task-killer/blob/main/docs/USAGE.md">Usage Guide</a> ·
-      <a href="https://github.com/Ahmedbakr78/linux-task-killer/blob/main/docs/SAFETY.md">Safety Model</a> ·
-      MIT License
+      Built by <a href="https://github.com/Ahmedbakr78">Ahmedbakr78</a> · MIT License ·
+      <a href="https://github.com/Ahmedbakr78/linux-task-killer">GitHub Repository</a>
     </div>
   </footer>
 
@@ -407,74 +329,106 @@ sequenceDiagram
     mermaid.initialize({ startOnLoad: true, theme: 'dark' });
   </script>
   <script>
-    const sampleApps = [
-      { key: 'app:firefox', name: 'Firefox', sub: '9 processes', pid: 4120, cpu: 12.4, mem: 842.5, cmd: '/usr/lib/firefox/firefox', sys: false },
-      { key: 'app:code', name: 'Visual Studio Code', sub: '11 processes', pid: 5280, cpu: 8.1, mem: 690.2, cmd: '/usr/share/code/code', sys: false },
-      { key: 'app:org.gnome.software', name: 'Software', sub: '', pid: 2850, cpu: 2.3, mem: 471.6, cmd: '/usr/bin/gnome-software --gapplication-service', sys: false },
-      { key: 'app:files', name: 'Files', sub: '', pid: 7750, cpu: 0.8, mem: 215.0, cmd: '/usr/bin/nautilus --gapplication-service', sys: false },
-      { key: 'app:valent', name: 'Valent', sub: '', pid: 3095, cpu: 0.6, mem: 110.5, cmd: 'valent --gapplication-service', sys: false },
-      { key: 'proc:caffeine', name: 'Caffeine', sub: '', pid: 2813, cpu: 0.0, mem: 51.8, cmd: '/usr/bin/python3 /usr/bin/caffeine', sys: false }
-    ];
-    const sampleAll = [
-      ...sampleApps,
-      { key: 'pid:2553', name: 'gnome-shell', sub: '', pid: 2553, cpu: 14.2, mem: 545.8, cmd: '/usr/bin/gnome-shell', sys: true },
-      { key: 'pid:2353', name: 'pipewire', sub: '', pid: 2353, cpu: 0.4, mem: 14.1, cmd: '/usr/bin/pipewire', sys: true }
-    ];
+    const sampleData = {
+      apps: [
+        { key: 'app:firefox', name: 'Firefox', sub: '9 procs', pid: 4120, state: 'Sleeping', cpu: 12.4, mem: 842.5, up: '2h 14m', cmd: '/usr/lib/firefox/firefox', sys: false },
+        { key: 'app:code', name: 'Visual Studio Code', sub: '11 procs', pid: 5280, state: 'Running', cpu: 8.1, mem: 690.2, up: '1h 05m', cmd: '/usr/share/code/code', sys: false },
+        { key: 'app:software', name: 'Software', sub: '', pid: 2850, state: 'Sleeping', cpu: 2.3, mem: 471.6, up: '3h 40m', cmd: '/usr/bin/gnome-software --gapplication-service', sys: false },
+        { key: 'app:valent', name: 'Valent', sub: '', pid: 3095, state: 'Sleeping', cpu: 0.6, mem: 110.5, up: '3h 40m', cmd: 'valent --gapplication-service', sys: false },
+        { key: 'proc:caffeine', name: 'Caffeine', sub: '', pid: 2813, state: 'Sleeping', cpu: 0.0, mem: 51.8, up: '3h 41m', cmd: '/usr/bin/python3 /usr/bin/caffeine', sys: false }
+      ],
+      all: [
+        { key: 'pid:4120', name: 'Firefox', sub: '', pid: 4120, state: 'Sleeping', cpu: 12.4, mem: 842.5, up: '2h 14m', cmd: '/usr/lib/firefox/firefox', sys: false },
+        { key: 'pid:2553', name: 'gnome-shell', sub: '', pid: 2553, state: 'Running', cpu: 14.2, mem: 545.8, up: '3h 45m', cmd: '/usr/bin/gnome-shell', sys: true },
+        { key: 'pid:2353', name: 'pipewire', sub: '', pid: 2353, state: 'Sleeping', cpu: 0.4, mem: 14.1, up: '3h 45m', cmd: '/usr/bin/pipewire', sys: true }
+      ],
+      tree: [
+        { key: 't:5280', name: 'code', sub: 'parent', pid: 5280, state: 'Running', cpu: 6.2, mem: 410.0, up: '1h 05m', cmd: '/usr/share/code/code', sys: false },
+        { key: 't:5312', name: '  └─ tsserver', sub: 'child', pid: 5312, state: 'Sleeping', cpu: 1.9, mem: 280.2, up: '1h 05m', cmd: 'node tsserver.js', sys: false },
+        { key: 't:4120', name: 'firefox', sub: 'parent', pid: 4120, state: 'Sleeping', cpu: 7.4, mem: 512.0, up: '2h 14m', cmd: '/usr/lib/firefox/firefox', sys: false },
+        { key: 't:4199', name: '  └─ Web Content', sub: 'child', pid: 4199, state: 'Running', cpu: 5.0, mem: 330.5, up: '2h 12m', cmd: '/usr/lib/firefox/firefox -contentproc', sys: false }
+      ]
+    };
 
-    let demoGrouped = true;
-    let demoRows = [...sampleApps];
+    let demoMode = 'apps';
+    let quickFilter = 'all';
     const demoChecked = new Set();
+
+    function toggleSiteTheme() {
+      const html = document.documentElement;
+      const isDark = html.getAttribute('data-theme') === 'dark';
+      html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+      document.getElementById('site-theme-btn').textContent = isDark ? '🌙 Dark Mode' : '☀ White Mode';
+    }
 
     function copyInstall() {
       navigator.clipboard.writeText(document.getElementById('install-cmd').textContent);
       const btn = document.querySelector('.copy-btn');
       btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = 'Copy', 1500);
+      setTimeout(() => btn.textContent = 'Copy', 1400);
     }
 
-    function setDemoMode(grouped) {
-      demoGrouped = grouped;
-      document.getElementById('mode-apps').classList.toggle('active', grouped);
-      document.getElementById('mode-all').classList.toggle('active', !grouped);
-      demoRows = (grouped ? sampleApps : sampleAll).filter(r => !r._killed);
+    function setDemoMode(mode) {
+      demoMode = mode;
+      for (const m of ['apps', 'all', 'tree']) {
+        document.getElementById(`mode-${m}`).classList.toggle('active', m === mode);
+      }
       renderDemoTable();
     }
 
-    function getFiltered() {
+    function setQuickFilter(qf) {
+      quickFilter = qf;
+      for (const q of ['all', 'cpu', 'ram', 'paused']) {
+        document.getElementById(`qf-${q}`).classList.toggle('active', q === qf);
+      }
+      renderDemoTable();
+    }
+
+    function getRows() {
       const q = document.getElementById('demo-search-input').value.trim().toLowerCase();
-      return demoRows.filter(r => !r._killed && (!q || r.name.toLowerCase().includes(q) || String(r.pid).includes(q) || r.cmd.toLowerCase().includes(q)));
+      return sampleData[demoMode].filter(r => {
+        if (r._killed) return false;
+        if (quickFilter === 'cpu' && r.cpu < 5) return false;
+        if (quickFilter === 'ram' && r.mem < 100) return false;
+        if (quickFilter === 'paused' && r.state !== 'Paused') return false;
+        if (!q) return true;
+        return r.name.toLowerCase().includes(q) || String(r.pid).includes(q) || r.cmd.toLowerCase().includes(q) || r.state.toLowerCase().includes(q);
+      });
     }
 
     function renderDemoTable() {
-      const rows = getFiltered();
+      const rows = getRows();
       const tbody = document.getElementById('demo-tbody');
       tbody.innerHTML = '';
       for (const r of rows) {
         const tr = document.createElement('tr');
         const checked = demoChecked.has(r.key) ? 'checked' : '';
         const sub = r.sub ? `<span class="tag-sub">(${r.sub})</span>` : '';
-        const sys = r.sys ? `<span class="tag-sys">[system]</span>` : '';
+        const pausedTag = r.state === 'Paused' ? `<span class="tag-paused">[Paused]</span>` : '';
+        const sysTag = r.sys ? `<span class="tag-sys">[system]</span>` : '';
         tr.innerHTML = `
           <td><input type="checkbox" ${checked} onchange="toggleOne('${r.key}', this.checked)"></td>
-          <td><strong>${r.name}</strong>${sub}${sys}</td>
+          <td><strong>${r.name}</strong>${sub}${pausedTag}${sysTag}</td>
           <td class="num">${r.pid}</td>
+          <td>${r.state}</td>
           <td class="num">${r.cpu.toFixed(1)}%</td>
           <td class="num">${r.mem.toFixed(1)} MB</td>
-          <td style="color:#94a3b8">${r.cmd}</td>
+          <td>${r.up}</td>
+          <td style="color:var(--muted)">${r.cmd}</td>
         `;
         tbody.appendChild(tr);
       }
-      document.getElementById('demo-subtitle').textContent = `${rows.length} running ${demoGrouped ? 'apps' : 'processes'}`;
+      document.getElementById('demo-subtitle').textContent = `${rows.length} tasks (${demoMode})`;
       updateDemoFooter(rows);
     }
 
     function toggleOne(key, isChecked) {
       if (isChecked) demoChecked.add(key); else demoChecked.delete(key);
-      updateDemoFooter(getFiltered());
+      updateDemoFooter(getRows());
     }
 
     function toggleVisible(state) {
-      for (const r of getFiltered()) {
+      for (const r of getRows()) {
         if (state) demoChecked.add(r.key); else demoChecked.delete(r.key);
       }
       renderDemoTable();
@@ -485,57 +439,59 @@ sequenceDiagram
       renderDemoTable();
     }
 
-    function updateDemoFooter(visible) {
-      const activeChecked = demoRows.filter(r => !r._killed && demoChecked.has(r.key));
-      const allVisChecked = visible.length > 0 && visible.every(r => demoChecked.has(r.key));
-      document.getElementById('demo-header-cb').checked = allVisChecked;
-      document.getElementById('demo-clear-btn').disabled = activeChecked.length === 0;
-      const killBtn = document.getElementById('demo-kill-btn');
-      killBtn.disabled = activeChecked.length === 0;
-      killBtn.textContent = activeChecked.length > 1 ? `Kill ${activeChecked.length} Tasks...` : 'Kill Task...';
-
-      if (activeChecked.length === 0) {
-        document.getElementById('demo-status').textContent = 'Check boxes to select multiple tasks';
-      } else {
-        const mem = activeChecked.reduce((a, b) => a + b.mem, 0).toFixed(1);
-        document.getElementById('demo-status').textContent = `Checked: ${activeChecked.length} task(s) · ${mem} MB`;
+    function toggleDemoPause() {
+      const targets = sampleData[demoMode].filter(r => !r._killed && demoChecked.has(r.key));
+      const resume = targets.every(t => t.state === 'Paused');
+      for (const t of targets) {
+        t.state = resume ? 'Sleeping' : 'Paused';
       }
+      renderDemoTable();
+    }
+
+    function updateDemoFooter(visible) {
+      const active = sampleData[demoMode].filter(r => !r._killed && demoChecked.has(r.key));
+      document.getElementById('demo-header-cb').checked = visible.length > 0 && visible.every(r => demoChecked.has(r.key));
+      document.getElementById('demo-clear-btn').disabled = active.length === 0;
+      document.getElementById('demo-pause-btn').disabled = active.length === 0;
+      const killBtn = document.getElementById('demo-kill-btn');
+      killBtn.disabled = active.length === 0;
+      killBtn.textContent = active.length > 1 ? `Kill ${active.length} Tasks...` : 'Kill Task...';
+      document.getElementById('demo-status').textContent = active.length === 0
+        ? 'Check boxes to select multiple tasks'
+        : `Checked: ${active.length} task(s) · ${active.reduce((a, b) => a + b.mem, 0).toFixed(1)} MB`;
     }
 
     function openDemoModal() {
-      const targets = demoRows.filter(r => !r._killed && demoChecked.has(r.key));
+      const targets = sampleData[demoMode].filter(r => !r._killed && demoChecked.has(r.key));
       if (!targets.length) return;
-      document.getElementById('demo-modal-title').textContent =
-        targets.length === 1 ? `Do you want to kill "${targets[0].name}"?` : `Do you want to kill these ${targets.length} tasks?`;
+      document.getElementById('demo-modal-title').textContent = targets.length === 1
+        ? `Do you want to kill "${targets[0].name}"?`
+        : `Do you want to kill these ${targets.length} tasks?`;
       const lines = targets.map(t => `• ${t.name} (PID ${t.pid}) — ${t.mem.toFixed(1)} MB, CPU ${t.cpu.toFixed(1)}%`);
-      if (targets.some(t => t.sys)) {
-        lines.push('\nWarning: Includes a core desktop/session process.');
-      }
+      if (targets.some(t => t.sys)) lines.push('\nWarning: Includes a core desktop/session process.');
       document.getElementById('demo-modal-body').textContent = lines.join('\n');
       document.getElementById('demo-modal-bg').classList.add('open');
     }
 
-    function closeDemoModal() {
-      document.getElementById('demo-modal-bg').classList.remove('open');
-    }
+    function closeDemoModal() { document.getElementById('demo-modal-bg').classList.remove('open'); }
 
     function executeDemoKill(sig) {
-      const targets = demoRows.filter(r => !r._killed && demoChecked.has(r.key));
-      for (const t of targets) {
-        t._killed = true;
-        demoChecked.delete(t.key);
-      }
+      const targets = sampleData[demoMode].filter(r => !r._killed && demoChecked.has(r.key));
+      for (const t of targets) { t._killed = true; demoChecked.delete(t.key); }
       closeDemoModal();
       renderDemoTable();
       document.getElementById('demo-status').textContent = `Sent ${sig} to ${targets.length} task(s) (preview mode)`;
     }
 
+    window.toggleSiteTheme = toggleSiteTheme;
     window.copyInstall = copyInstall;
     window.setDemoMode = setDemoMode;
+    window.setQuickFilter = setQuickFilter;
     window.renderDemoTable = renderDemoTable;
     window.toggleOne = toggleOne;
     window.toggleVisible = toggleVisible;
     window.clearDemo = clearDemo;
+    window.toggleDemoPause = toggleDemoPause;
     window.openDemoModal = openDemoModal;
     window.closeDemoModal = closeDemoModal;
     window.executeDemoKill = executeDemoKill;

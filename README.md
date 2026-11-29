@@ -2,84 +2,85 @@
   <img src="docs/assets/banner.svg" alt="Linux Task Killer Banner" width="100%">
 </p>
 
-<h1 align="center">Linux Task Killer</h1>
+<h1 align="center">Linux Task Killer v2.0.0</h1>
 
 <p align="center">
-  <strong>A fast, zero-dependency single-file <code>.sh</code> GUI task manager &amp; process killer for Linux desktops — featuring app-level grouping, checkbox multi-selection, live search, critical-process warnings, and mandatory kill confirmation.</strong>
+  <strong>Blazing-fast Linux GUI Task Manager &amp; Safe Process Killer — featuring White &amp; Dark Modes, pure <code>/proc</code> telemetry, Apps / All / Tree views, checkbox multi-selector, Pause/Resume, Renice, Kill Process Tree, Process Inspector, CSV/JSON export, mandatory confirmation, and universal AppImage &amp; DEB packages.</strong>
 </p>
 
 <p align="center">
   <a href="https://ahmedbakr78.github.io/linux-task-killer/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" alt="Website"></a>
   <a href="https://github.com/Ahmedbakr78/linux-task-killer/releases"><img src="https://img.shields.io/github/v/release/Ahmedbakr78/linux-task-killer?style=for-the-badge&color=16a34a" alt="Latest Release"></a>
-  <a href="https://github.com/Ahmedbakr78/linux-task-killer/actions/workflows/ci.yml"><img src="https://github.com/Ahmedbakr78/linux-task-killer/actions/workflows/ci.yml/badge.svg" alt="CI Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Platform-Linux%20(Wayland%20%26%20X11)-6366f1?style=for-the-badge&logo=linux&logoColor=white" alt="Platform">
-  <img src="https://img.shields.io/badge/UI-GTK%203%20%2B%20Zenity%20Fallback-0ea5e9?style=for-the-badge" alt="GTK3 and Zenity">
+  <img src="https://img.shields.io/badge/Themes-White%20%26%20Dark-38bdf8?style=for-the-badge" alt="White and Dark Themes">
+  <img src="https://img.shields.io/badge/Packages-AppImage%20%7C%20DEB%20%7C%20.sh-6366f1?style=for-the-badge" alt="AppImage and DEB">
+  <img src="https://img.shields.io/badge/Platform-Wayland%20%26%20X11-0ea5e9?style=for-the-badge&logo=linux&logoColor=white" alt="Platform">
 </p>
 
 ---
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Why Linux Task Killer?](#why-linux-task-killer)
-- [Key Features](#key-features)
+- [Full List of Features](#full-list-of-features)
+- [Packaging Choice: AppImage vs DEB vs Flatpak](#packaging-choice-appimage-vs-deb-vs-flatpak)
 - [System Architecture](#system-architecture)
-- [App Grouping & Classification Pipeline](#app-grouping--classification-pipeline)
-- [Safe Kill & Confirmation Sequence](#safe-kill--confirmation-sequence)
-- [Multi-Selector State Machine](#multi-selector-state-machine)
-- [GTK 3 Data & Filter Pipeline](#gtk-3-data--filter-pipeline)
-- [Quick Start & Installation](#quick-start--installation)
-- [CLI Options](#cli-options)
-- [Keyboard Shortcuts & Multi-Selector Guide](#keyboard-shortcuts--multi-selector-guide)
-- [Safety Model & Protected Processes](#safety-model--protected-processes)
-- [Comparison with Other Tools](#comparison-with-other-tools)
+- [Pure /proc Telemetry & Caching Pipeline](#pure-proc-telemetry--caching-pipeline)
+- [Safe Kill & Survivor Recovery Flow](#safe-kill--survivor-recovery-flow)
+- [Download, Install & Build Packages](#download-install--build-packages)
+- [CLI Options & Keyboard Shortcuts](#cli-options--keyboard-shortcuts)
 - [Documentation Index](#documentation-index)
-- [Troubleshooting & FAQ](#troubleshooting--faq)
-- [Contributing & License](#contributing--license)
+- [License](#license)
 
 ---
 
-## Overview
+## Full List of Features
 
-**Linux Task Killer** (`kill-task.sh`) is a self-contained executable Bash script that launches a native desktop GUI to inspect and terminate running user applications and background processes on Linux (tested on **Zorin OS 18.1 / Ubuntu 24.04 GNOME Wayland**).
+All features are **100% free, unlimited, offline, and require zero third-party `pip` dependencies**:
 
-Unlike raw CLI tools (`kill`, `pkill`, `htop`) or legacy X11 click-to-kill tools (`xkill`), **Linux Task Killer**:
+### Themes & Interface
+1. **White (Light) Mode (`☀ White`)**: Clean, high-contrast daylight theme with crisp white surfaces, slate borders, and deep ink typography — overrides dark OS themes cleanly so light mode always stays readable.
+2. **Obsidian Dark Mode (`🌙 Dark`)**: Deep slate/obsidian dark palette tuned for low eye strain.
+3. **System Theme (`⚙ System`)**: Inherits your desktop's native GTK theme automatically.
+4. **Persistent Settings**: Remembers your chosen theme, default view, refresh speed, inspector state, and telemetry bar visibility in `~/.config/linux-task-killer/settings.json`.
+5. **In-App Features & Shortcuts Directory (`✨ Features`)**: Built-in dialog inside the app listing all features and shortcuts.
 
-1. **Works natively on both Wayland and X11** (using GTK 3 or Zenity 4).
-2. **Groups multi-process desktop apps cleanly** (browsers, Electron/IDE apps, Flatpak apps, Snap apps) using Linux **systemd cgroup v2 scopes** and `.desktop` metadata (`Gio.DesktopAppInfo`) — while giving you instant one-click access to **All Processes**.
-3. **Provides a first-class checkbox multi-selector** so you can check multiple tasks, filter by keyword and check all matches, and terminate them together.
-4. **Always asks before killing** — showing a detailed modal confirmation dialog (*"Do you want to kill ...?"*) with **Cancel** focused by default, **Graceful Stop (`SIGTERM`)**, **Force Kill (`SIGKILL`)**, and automatic **1.3-second survivor detection**.
+### High-Speed Telemetry & Monitoring
+6. **Pure `/proc` Engine (`ProcSampler`)**: Reads `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime`, and `/proc/<pid>/{stat,statm}` directly in Python without spawning `ps` subprocesses on every refresh.
+7. **Static Metadata Caching**: Caches `cmdline`, `cgroup`, resolved `.desktop` names, and icons per `(pid, starttime)` so repeat refreshes take milliseconds.
+8. **Flicker-Free In-Place Updates**: Updates existing rows in `Gtk.TreeStore` in place (`_sync_flat_store` / `_sync_tree_store`) without clearing or jumping the scroll position.
+9. **Live Cairo CPU Sparkline**: Real-time 36-sample CPU history graph (`CpuSparkline`) plus CPU %, RAM bar, Swap usage, and 1-minute Load Average + CPU core count.
+10. **Configurable Refresh Rates**: Switch between **1s (Turbo)**, **2s**, **3s**, **5s**, or **Paused** directly from the HeaderBar.
 
-> Live project website: **[https://ahmedbakr78.github.io/linux-task-killer/](https://ahmedbakr78.github.io/linux-task-killer/)**
+### Views, Search & Multi-Selector
+11. **Apps View (Grouped)**: Groups multi-process apps (browsers, IDEs, Flatpak, Snap) via systemd cgroup v2 scopes (`app-flatpak-*`, `app-gnome-*`, `app-*`, `snap.*`) with `Gio.DesktopAppInfo` names and cached icons.
+12. **All Processes View**: Displays every individual user-owned process with PID, State, CPU%, Memory, Threads, Uptime, and Command.
+13. **Hierarchical Tree View (`Tree`)**: Expandable parent → child process tree with automatic branch expansion during search.
+14. **Checkbox Multi-Selector**: Clickable `Select` column checkboxes, header **Select All / Deselect All** checkbox, **Select All** / **Clear** buttons, `Ctrl+A`, `Space`, and dynamic `Kill N Tasks...` CTA.
+15. **Live Search & Quick-Filter Chips**: Instant search across name, PID, state, cgroup, and command (`Ctrl+F`), plus 1-click filters for **All**, **CPU >=5%**, **RAM >=100M**, and **Paused/Z**.
+
+### Power Process Controls & Safeguards
+16. **Mandatory Kill Confirmation**: Every kill always opens a modal prompt (*"Do you want to kill ...?"*) with **Cancel** focused by default.
+17. **Two-Stage Signaling & Survivor Recovery**: Graceful **Kill (`SIGTERM`)** targets group `root_pids` first; after 1.3s, non-zombie survivors trigger an optional **Force Kill (`SIGKILL`)** follow-up.
+18. **Kill Process Tree (`Kill Tree...`)**: Recursively discovers and terminates a process and all its descendant children (`collect_descendant_pids`).
+19. **Pause & Resume (`SIGSTOP` / `SIGCONT`)**: Freeze heavy background jobs temporarily and resume them later (`[Paused]` badge shown automatically).
+20. **Priority Control (`Renice`)**: Change process niceness via right-click context menu (**High `-5`**, **Normal `0`**, **Low `+10`**, **Idle `+19`**).
+21. **Process Inspector Drawer (`Ctrl+I`)**: Collapsible panel displaying PPID, PGID, State, Threads, Nice, Uptime, Cgroup Scope, Executable path, and full Command with **Copy PID**, **Copy Cmd**, and **Open Folder** buttons.
+22. **Export Snapshots (CSV / JSON)**: Save the current visible task list to `.csv` or `.json`.
+23. **Desktop Notifications & Optional Tray (`--tray`)**: Optional `libnotify` notifications on kill and `AyatanaAppIndicator3` tray quick menu.
+24. **Critical Session & Ancestor Warnings**: Protects `gnome-shell`, `systemd`, `pipewire`, `dbus-daemon`, and any ancestor PID of Task Killer with explicit warnings.
+25. **Automatic Zenity Checklist Fallback**: Falls back smoothly to `zenity --list --checklist` on minimal systems or via `--zenity`.
 
 ---
 
-## Why Linux Task Killer?
+## Packaging Choice: AppImage vs DEB vs Flatpak
 
-Modern Linux desktop applications routinely spawn dozens of helper subprocesses (Zygote workers, GPU processes, renderers, Flatpak `bwrap` sandboxes, language servers). Killing a single renderer PID from a flat process list often leaves the frozen app running or triggers an immediate respawn.
+For a **host system task killer**, **AppImage** (universal Linux) and **`.deb`** (native Ubuntu / Debian / Zorin OS) are significantly better than Flatpak:
 
-At the same time, standard desktop environments on **Wayland** restrict tools like `xkill` to XWayland legacy windows, leaving native GNOME/GTK/Wayland applications untouched.
-
-**Linux Task Killer** solves both problems inside a single portable `.sh` file with **zero third-party `pip` dependencies**:
-
-- On modern desktops (`python3` + `python3-gi` / GTK 3), it launches a rich, searchable, sortable GTK 3 application with theme icons, multi-row checkboxes, and live auto-refresh.
-- On minimal or lightweight systems where `python3-gi` is absent (or when `--zenity` is passed), it seamlessly falls back to a `zenity --list --checklist` workflow that preserves multi-selection and confirmation dialogs.
-
----
-
-## Key Features
-
-| Category | Capability | Details |
-| :--- | :--- | :--- |
-| **Dual View Modes** | **Apps** (Grouped) & **All Processes** | Default **Apps** view groups multi-process apps by systemd cgroup scope or executable; **All Processes** exposes every individual user PID. |
-| **Multi-Selector** | **Checkboxes + Bulk Controls** | Clickable `Select` checkbox column, header **Select All / Deselect All** toggle, bottom **Select All** / **Clear** buttons, `Space` & `Ctrl+A` shortcuts, and dynamic `Kill N Tasks...` button label. |
-| **Mandatory Confirmation** | **Never Kills Silently** | Every kill action opens a modal confirmation prompt showing task names, PIDs, child process count, Memory, and CPU %, with **Cancel** focused by default. |
-| **Two-Stage Signaling** | **SIGTERM First, Optional SIGKILL** | Graceful `SIGTERM` targets group root PIDs first; after 1.3s, any surviving non-zombie PIDs trigger an optional **Force Kill (`SIGKILL`)** prompt. |
-| **Safety Guardrails** | **Session & Ancestor Warnings** | Automatically detects critical desktop infrastructure (`gnome-shell`, `pipewire`, `dbus-daemon`, `systemd`, etc.) and any ancestor PID of Task Killer itself, warning you before termination. |
-| **Live Search & Sort** | **Instant Filtering** | Instant filtering (`changed` signal) across task name, PID, and full command line (`Ctrl+F`); sortable columns for Task, PID, CPU %, Memory, and Command. |
-| **Auto-Refresh** | **State-Preserving Polling** | Refreshes every 3 seconds while preserving checked boxes, highlighted selection, and scroll offset (automatically paused while confirmation dialogs are open). |
-| **Zero External Deps** | **Single `.sh` File + Fallback** | Uses standard Linux `/proc`, `ps`, `python3` + system `Gtk 3.0`, with automatic fallback to `zenity`. |
+| Package Format | Host `/proc` & `os.kill` Access | Startup & Size | Verdict |
+| :--- | :--- | :--- | :--- |
+| **AppImage** (`Linux_Task_Killer-2.0.0-x86_64.AppImage`) | **Full native host access** (no PID sandbox) | ~959 KB, double-click anywhere on Linux | **Best Universal Format** |
+| **Debian `.deb`** (`linux-task-killer_2.0.0_all.deb`) | **Full native host access** | ~43 KB, integrates into `apt` & app menu | **Best for Zorin / Ubuntu / Debian** |
+| **Flatpak / Flathub** (`packaging/flatpak/*.yml`) | Restricted by Bubblewrap PID namespace (requires `flatpak-spawn --host` workarounds) | Sandboxed | Reference manifest included |
 
 ---
 
@@ -87,280 +88,152 @@ At the same time, standard desktop environments on **Wayland** restrict tools li
 
 ```mermaid
 flowchart TB
-    Start["User launches kill-task.sh"] --> Args["Parse CLI flags (--all, --zenity, --help)"]
-    Args --> DisplayCheck{"DISPLAY or WAYLAND_DISPLAY set?"}
-    DisplayCheck -- "No" --> NoDisplay["Print error to stderr and exit 1"]
-    DisplayCheck -- "Yes" --> BackendCheck{"--zenity == 0 and python3 + Gtk 3.0 available?"}
+    Entry["kill-task.sh / AppImage / .deb"] --> Flags["Parse --apps, --all, --tree, --theme, --tray, --zenity"]
+    Flags --> Display{"DISPLAY or WAYLAND_DISPLAY?"}
+    Display -- "No" --> ErrExit["Exit 1 with stderr message"]
+    Display -- "Yes" --> ModeCheck{"python3 + Gtk 3.0 and not --zenity?"}
+    ModeCheck -- "No" --> Zenity["run_zenity_fallback (--checklist)"]
+    ModeCheck -- "Yes" --> App["TaskKillerWindow (GTK 3)"]
 
-    BackendCheck -- "Yes (Primary GUI)" --> PyGTK["Launch Embedded Python GTK 3 App"]
-    BackendCheck -- "No (Fallback)" --> ZenityCheck{"zenity installed?"}
-    ZenityCheck -- "No" --> NoGUI["Print missing GUI error and exit 1"]
-    ZenityCheck -- "Yes" --> ZenityUI["Run run_zenity_fallback checklist loop"]
+    subgraph Core ["v2.0.0 High-Speed Core"]
+        Sampler["ProcSampler (/proc/stat, /proc/meminfo, /proc/<pid>/* + cache)"]
+        Theme["Theme Engine (LIGHT_CSS / DARK_CSS / System + settings.json)"]
+        Spark["CpuSparkline (Cairo 36-point area graph)"]
+        Tree["Unified Gtk.TreeStore -> TreeModelFilter -> TreeModelSort"]
+        Actions["Kill / Kill Tree / Pause / Resume / Renice / CSV & JSON Export"]
 
-    subgraph GTK3 ["TaskKillerWindow (GTK 3)"]
-        DesktopIdx["DesktopIndex (Gio.DesktopAppInfo + Gtk.IconTheme)"]
-        Collector["collect_processes (numeric ps + /proc)"]
-        Grouper["build_task_rows (Apps grouped vs All Processes)"]
-        Model["ListStore -> TreeModelFilter -> TreeModelSort"]
-        Tree["Gtk.TreeView (Checkboxes, Icons, Tooltips, Multi-Select)"]
-        Confirm["Confirmation Dialog (Cancel default / SIGTERM / SIGKILL)"]
-        Dispatcher["Signal Dispatcher + 1.3s Survivor Check"]
-
-        DesktopIdx --> Collector
-        Collector --> Grouper
-        Grouper --> Model
-        Model --> Tree
-        Tree --> Confirm
-        Confirm --> Dispatcher
-        Dispatcher -->|"300ms Refresh"| Collector
+        Sampler --> Spark
+        Sampler --> Tree
+        Theme --> Tree
+        Tree --> Actions
     end
 
-    PyGTK --> GTK3
+    App --> Core
 ```
 
 ---
 
-## App Grouping & Classification Pipeline
-
-In **Apps** mode, `linux-task-killer` combines numeric `ps` metrics with direct `/proc/<pid>` inspection and systemd cgroup v2 paths so multi-process applications collapse into clean, recognizable rows with native desktop icons.
+## Pure /proc Telemetry & Caching Pipeline
 
 ```mermaid
 flowchart LR
-    PS["ps -u UID -o pid=,ppid=,pcpu=,rss="] --> ProcRead["Read /proc/pid/{comm,cmdline,cgroup}"]
-    ProcRead --> ScriptName{"Generic runner? (python3, bash, node, gjs...)"}
-    ScriptName -- "Yes" --> ArgName["Extract script basename (e.g. app.py)"]
-    ScriptName -- "No" --> BinName["Use executable basename"]
-
-    ProcRead --> CgroupParse["parse_cgroup_app(cgroup)"]
-    CgroupParse --> Scopes["Match .scope patterns: app-flatpak-*, app-gnome-*, app-*, snap.*"]
-    Scopes --> Unescape["systemd_unescape (decode hex escapes like \\x2d)"]
-
-    ArgName --> Resolve["DesktopIndex.resolve(app_id, proc_name)"]
-    BinName --> Resolve
-    Unescape --> Resolve
-
-    Resolve --> Classify["Classify is_critical / is_ancestor / is_infra"]
-    Classify --> Mode{"View Mode?"}
-    Mode -- "Apps (Grouped)" --> FilterInfra["Exclude low-level session infra"]
-    FilterInfra --> Group["Group by app:<id> or proc:<name>; find root_pids & lead RSS PID"]
-    Mode -- "All Processes" --> FlatRows["Emit 1 TaskRow per PID (including system/infra)"]
+    Scan["os.scandir('/proc')"] --> Stat["Read /proc/pid/{stat,statm}"]
+    Stat --> Key{"(pid, starttime) in _meta_cache?"}
+    Key -- "Yes (~1ms)" --> Hit["Reuse cached cmdline, cgroup, app_id, icon"]
+    Key -- "No" --> Miss["Read cmdline, cgroup, exe & resolve Gio.DesktopAppInfo"]
+    Hit --> Delta["Compute delta CPU % & uptime"]
+    Miss --> Delta
+    Delta --> View{"View Mode?"}
+    View -- "apps" --> SyncFlat1["In-place update grouped rows"]
+    View -- "all" --> SyncFlat2["In-place update all PIDs"]
+    View -- "tree" --> SyncTree["Build/update parent -> child TreeStore"]
 ```
 
 ---
 
-## Safe Kill & Confirmation Sequence
-
-Every termination action goes through a strict verification flow designed to avoid accidental data loss or desktop session crashes.
+## Safe Kill & Survivor Recovery Flow
 
 ```mermaid
 sequenceDiagram
     actor User
-    participant UI as "TaskKillerWindow"
-    participant Dialog as "Confirmation Dialog"
+    participant GUI as "TaskKillerWindow"
+    participant Dialog as "Modal Confirmation"
     participant OS as "Linux Kernel (/proc & os.kill)"
 
-    User->>UI: Check task boxes (or highlight row) and click "Kill"
-    UI->>UI: Pause 3s auto-refresh (dialog_open = True)
-    UI->>UI: Inspect is_ancestor & is_critical flags
-    UI->>Dialog: Show "Do you want to kill ...?" (Cancel focused by default)
-
-    alt User clicks Cancel / closes dialog
+    User->>GUI: Select tasks via checkboxes / tree & click Kill (or Kill Tree)
+    GUI->>Dialog: Ask "Do you want to kill ...?" (Cancel focused by default)
+    alt User cancels
         Dialog-->>User: No signal sent
-        UI->>UI: Resume auto-refresh
-    else User clicks "Kill (SIGTERM)"
-        UI->>OS: os.kill(pid, SIGTERM) on root_pids
-        UI->>UI: Refresh list after 300ms
-        UI->>OS: Check _is_pid_alive(pid) after 1300ms (ignore state 'Z')
-        alt Any process still alive
-            UI->>Dialog: Prompt "Still running — Force Kill (SIGKILL)?"
-            opt User confirms Force Kill
-                UI->>OS: os.kill(pid, SIGKILL) on surviving PIDs
-                UI->>UI: Refresh list after 250ms
+    else User chooses Kill (SIGTERM)
+        GUI->>OS: Signal root_pids (or full tree if Kill Tree)
+        GUI->>OS: Check _is_pid_alive after 1.3s (ignore 'Z' zombies)
+        opt Non-zombie survivors found
+            GUI->>Dialog: Prompt "Still running — Force Kill (SIGKILL)?"
+            opt Confirmed
+                GUI->>OS: Signal survivors (SIGKILL)
             end
-        else All processes exited
-            UI->>UI: Prune exited keys from checked_keys
         end
-    else User clicks "Force Kill (SIGKILL)"
-        UI->>OS: os.kill(pid, SIGKILL) on all target PIDs
-        UI->>UI: Refresh list after 300ms
+    else User chooses Force Kill (SIGKILL)
+        GUI->>OS: Signal all target PIDs immediately (SIGKILL)
     end
 ```
 
 ---
 
-## Multi-Selector State Machine
+## Download, Install & Build Packages
 
-```mermaid
-stateDiagram-v2
-    [*] --> Idle: "App launches (checked_keys empty)"
-    Idle --> Highlighted: "Single/Shift/Ctrl click on row"
-    Idle --> MultiChecked: "Click row checkbox / Space / Select All / Ctrl+A"
-    Highlighted --> MultiChecked: "Click checkbox or press Space"
-    MultiChecked --> MultiChecked: "Check or uncheck more rows (preserved on refresh)"
-    MultiChecked --> Filtered: "Type in search bar (live changed filter)"
-    Filtered --> MultiChecked: "Select All checks only visible matches"
-    MultiChecked --> Idle: "Click Clear or uncheck last box"
-    Highlighted --> ConfirmPrompt: "Click Kill Task / double-click / Delete"
-    MultiChecked --> ConfirmPrompt: "Click Kill N Tasks / Delete"
-    ConfirmPrompt --> MultiChecked: "Cancel (checks preserved)"
-    ConfirmPrompt --> ExecutingKill: "Confirm SIGTERM or SIGKILL"
-    ExecutingKill --> SurvivorCheck: "SIGTERM sent (wait 1.3s)"
-    ExecutingKill --> Idle: "SIGKILL sent & exited rows pruned"
-    SurvivorCheck --> ConfirmForceKill: "Non-zombie PIDs still alive"
-    SurvivorCheck --> Idle: "All targets exited"
-    ConfirmForceKill --> Idle: "Keep Running or Force Kill complete"
+### Option 1: Universal AppImage (Recommended — Works on Any Distro)
+
+Download `Linux_Task_Killer-2.0.0-x86_64.AppImage` from [Releases](https://github.com/Ahmedbakr78/linux-task-killer/releases):
+```bash
+chmod +x Linux_Task_Killer-2.0.0-x86_64.AppImage
+./Linux_Task_Killer-2.0.0-x86_64.AppImage
 ```
 
----
-
-## GTK 3 Data & Filter Pipeline
-
-```mermaid
-flowchart LR
-    Store["Gtk.ListStore (11 typed columns: checked, key, pixbuf, markup, sort_name, pid, cpu_str, cpu_val, mem_str, mem_val, cmd)"]
-    Filter["Gtk.TreeModelFilter (_filter_visible_func evaluates search query on name, PID, cmd)"]
-    Sort["Gtk.TreeModelSort (numeric sort on PID, CPU %, Memory KB; lexical on Name, Command)"]
-    View["Gtk.TreeView (CellRendererToggle + CellRendererPixbuf + CellRendererText + Tooltip)"]
-
-    Store --> Filter --> Sort --> View
+Or build it locally:
+```bash
+./packaging/build-appimage.sh
 ```
 
----
-
-## Quick Start & Installation
-
-### Option 1: Run Directly (No Installation Needed)
+### Option 2: Native `.deb` Package (Zorin OS / Ubuntu / Debian)
 
 ```bash
-git clone https://github.com/Ahmedbakr78/linux-task-killer.git
-cd linux-task-killer
+./packaging/build-deb.sh
+sudo apt install ./dist/linux-task-killer_2.0.0_all.deb
+```
+
+### Option 3: Direct `.sh` Script or User-Local Menu Install
+
+```bash
 chmod +x kill-task.sh
-./kill-task.sh
+./kill-task.sh          # run directly
+./install.sh            # install to ~/.local/bin/kill-task + app menu
 ```
-
-### Option 2: Install to User Application Menu (`~/.local/bin` + Desktop Entry)
-
-```bash
-./install.sh
-```
-
-This installs:
-- Executable script at `~/.local/bin/kill-task`
-- Desktop menu launcher at `~/.local/share/applications/task-killer.desktop` (appears in Zorin OS / GNOME menu as **Task Killer**)
-
-To uninstall cleanly:
-
-```bash
-./install.sh --uninstall
-```
-
-### System Requirements
-
-| Component | Primary GUI Mode | Zenity Fallback Mode |
-| :--- | :--- | :--- |
-| **OS / Display** | Linux with X11 (`DISPLAY`) or Wayland (`WAYLAND_DISPLAY`) | Linux with X11 or Wayland |
-| **Shell & Tools** | `bash`, `ps` (`procps`), `/proc` filesystem | `bash`, `ps`, `awk`, `kill` |
-| **GUI Toolkit** | `python3` + PyGObject (`python3-gi`, `gir1.2-gtk-3.0`) | `zenity` (tested with Zenity `4.0.1`) |
-
-> On Ubuntu / Debian / Zorin OS, `python3-gi` and `zenity` are typically pre-installed. If needed:
-> `sudo apt install python3-gi gir1.2-gtk-3.0 zenity`
 
 ---
 
-## CLI Options
+## CLI Options & Keyboard Shortcuts
+
+### CLI Options
 
 | Flag | Description |
 | :--- | :--- |
-| *(none)* | Launches the GTK 3 GUI in **Apps** (grouped) mode, or falls back to Zenity if GTK 3 bindings are unavailable. |
-| `--all` | Starts directly in **All Processes** mode showing every individual user process. |
-| `--zenity` | Forces the lightweight `zenity --list --checklist` dialog interface even when GTK 3 is installed. |
-| `-h`, `--help` | Displays CLI usage information and exits. |
-
----
-
-## Keyboard Shortcuts & Multi-Selector Guide
-
-### Multi-Selector Controls
-
-1. **Checkboxes (`Select` column)**: Click any checkbox to add/remove a task from the kill queue. Checked tasks remain checked across 3-second auto-refreshes until they exit.
-2. **Header Checkbox**: Click the checkbox in the `Select` column header to check or uncheck all **currently visible** rows.
-3. **Filtered Bulk Select**: Type a query (for example `python` or `ssh`) in the search bar, then click **Select All** (or press `Ctrl+A`) — only the matching visible tasks are checked.
-4. **Clear Button**: Unchecks all selected tasks across all filters with one click.
-5. **Fallback Single/Highlight Mode**: If no checkboxes are checked, clicking a row (or holding `Ctrl`/`Shift` to highlight rows) lets you kill directly without checking boxes first.
+| `--apps` | Start in grouped **Apps** view (default) |
+| `--all` | Start in **All Processes** view |
+| `--tree` | Start in expandable **Tree** view |
+| `--theme=light\|white\|dark\|system` | Start with White (Light), Dark, or System theme |
+| `--tray` | Enable system tray indicator (`AyatanaAppIndicator3`) |
+| `--zenity` | Force Zenity checklist fallback |
+| `-v`, `--version` | Show version (`2.0.0`) |
+| `-h`, `--help` | Show CLI help |
 
 ### Keyboard Shortcuts
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl+F` | Focus the search bar |
-| `Ctrl+A` | Check all currently visible tasks (when search box is not focused) |
-| `Space` | Toggle checkboxes on currently highlighted row(s) |
-| `Delete` | Open kill confirmation dialog for checked (or highlighted) tasks |
-| `Enter` / Double-click | Open kill confirmation for a single row (or toggle checkbox when multi-selecting) |
-| `F5` or `Ctrl+R` | Refresh task list immediately |
-| `Esc` | Clear the active search query |
-
----
-
-## Safety Model & Protected Processes
-
-**Linux Task Killer** implements multiple layers of protection to prevent accidental data loss or desktop crashes:
-
-- **User-UID Scoping**: Queries `ps -u <uid>` and only displays processes owned by your user account — never runs with `sudo` or touches root system services.
-- **Cancel by Default**: Every confirmation dialog places initial focus on **Cancel** (or **Keep Running**) so an accidental `Enter` keystroke never kills an application.
-- **Ancestor Process Detection**: Walks `/proc` `ppid` links upward from `TaskKillerWindow`'s PID (`self_pid`) to PID `1`. Any matching ancestor (such as your terminal emulator or IDE hosting the launch terminal) triggers an explicit warning.
-- **Critical Session Safeguards**: Core components (`gnome-shell`, `systemd`, `dbus-daemon`, `pipewire`, `wireplumber`, `xwayland`, `gdm-wayland-session`, `gnome-keyring-daemon`, etc.) are hidden from the default **Apps** list and badged `[system]` in **All Processes** with a session-disruption warning if targeted.
-- **Clean Group Shutdown**: Graceful `SIGTERM` targets `root_pids` (members of a group whose parent PID is outside the group) so apps like browsers/IDEs can shut down child workers cleanly without crash-recovery dialogs, while **Force Kill (`SIGKILL`)** signals all PIDs in the group.
-- **Zombie Awareness**: The 1.3-second survivor check inspects `/proc/<pid>/stat` and ignores processes in state `Z` (zombie) so already-exited child processes never trigger false "still running" prompts.
-
-See [docs/SAFETY.md](docs/SAFETY.md) for the full list of classified process names and security details.
-
----
-
-## Comparison with Other Tools
-
-| Feature | Linux Task Killer | GNOME System Monitor | `xkill` | `htop` / `pkill` |
-| :--- | :---: | :---: | :---: | :---: |
-| Works on native Wayland windows | Yes | Yes | XWayland only | Yes (CLI) |
-| Groups multi-process apps by cgroup | Yes | Partial | Window-level | No |
-| Checkbox multi-selector + Search-Select | Yes | No (`Ctrl/Shift` only) | Single window | Tagging in `htop` |
-| Always asks confirmation before kill | Yes | Configurable | **No** (instant kill) | `htop` asks; `pkill` no |
-| Post-`SIGTERM` survivor Force Kill prompt | Yes | No | N/A | Manual |
-| Critical session & ancestor warning | Yes | No | No | No |
-| Zero install / single `.sh` file | Yes | System package | X11 package | CLI package |
+| `Ctrl+F` | Focus live search bar |
+| `Ctrl+T` | Cycle **White / Dark / System** theme |
+| `Ctrl+I` | Toggle **Process Inspector** drawer |
+| `Ctrl+A` | Check all currently visible tasks |
+| `Space` | Toggle checkboxes on highlighted rows |
+| `Delete` | Open Kill confirmation dialog |
+| `F5` / `Ctrl+R` | Refresh immediately |
+| `Esc` | Clear search query |
 
 ---
 
 ## Documentation Index
 
-- **[Architecture Deep Dive](docs/ARCHITECTURE.md)** — Internal design, class diagrams, cgroup v2 scope parsing, and GTK `TreeModelFilter` mechanics.
-- **[Usage & Multi-Selector Guide](docs/USAGE.md)** — Walkthrough of views, filters, checkboxes, keyboard workflows, and Zenity fallback mode.
-- **[Safety & Security Model](docs/SAFETY.md)** — Detailed reference of process classification lists, signal behavior, and markup escaping.
-- **[Changelog](CHANGELOG.md)** — Version history and release notes.
-- **[Contributing Guide](CONTRIBUTING.md)** — Local test setup and contribution rules.
-- **[Security Policy](SECURITY.md)** — Least-privilege execution guarantees.
-- **[Live Website](https://ahmedbakr78.github.io/linux-task-killer/)** — Hosted GitHub Pages landing page and interactive reference.
+- **[Architecture Deep Dive](docs/ARCHITECTURE.md)**
+- **[Usage & Multi-Selector Guide](docs/USAGE.md)**
+- **[Safety & Security Model](docs/SAFETY.md)**
+- **[Changelog](CHANGELOG.md)**
+- **[Contributing Guide](CONTRIBUTING.md)**
+- **[Security Policy](SECURITY.md)**
+- **[Live Website](https://ahmedbakr78.github.io/linux-task-killer/)**
 
 ---
 
-## Troubleshooting & FAQ
+## License
 
-**1. What happens if I run `./kill-task.sh` in a headless SSH session?**
-The script checks `DISPLAY` and `WAYLAND_DISPLAY` on startup and exits cleanly with status `1` and an informative error message if no graphical display is available.
-
-**2. Why does a killed app sometimes reopen a "Force Kill" dialog 1.3 seconds later?**
-If you clicked **Kill (`SIGTERM`)**, the app received a polite shutdown request. When an application is frozen and ignores `SIGTERM`, `linux-task-killer` detects the surviving non-zombie PIDs after 1.3 seconds and offers a one-click **Force Kill (`SIGKILL`)**.
-
-**3. Why do I see `Zenity` instead of the GTK 3 window?**
-If `python3` or PyGObject (`gi` with `Gtk 3.0`) is missing—or if you passed `--zenity`—the script automatically launches the `zenity --list --checklist` interface. Install `python3-gi` and `gir1.2-gtk-3.0` to use the full GTK 3 GUI.
-
-**4. Can I kill system or root processes?**
-No. By design, `linux-task-killer` only inspects and signals processes owned by your current user (`os.getuid()` / `id -u`) and never escalates privileges.
-
----
-
-## Contributing & License
-
-Contributions, bug reports, and pull requests are welcome! Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
-
-Licensed under the **MIT License** — see [LICENSE](LICENSE) for full terms.
+Licensed under the **MIT License** — see [LICENSE](LICENSE).
