@@ -20,7 +20,7 @@ modules:
       - install -Dm755 kill-task.sh /app/bin/kill-task
       - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.desktop /app/share/applications/io.github.ahmedbakr78.TaskKiller.desktop
       - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.metainfo.xml /app/share/metainfo/io.github.ahmedbakr78.TaskKiller.metainfo.xml
-      - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.svg /app/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg
+      - install -Dm644 packaging/io.github.ahmedbakr78.TaskKiller.png /app/share/icons/hicolor/512x512/apps/io.github.ahmedbakr78.TaskKiller.png
     sources:
       - type: dir
         path: ../..

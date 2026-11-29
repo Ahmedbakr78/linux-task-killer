@@ -57,7 +57,7 @@ class ShellAndCliTests(unittest.TestCase):
 
         ver = subprocess.run([str(KILL_SCRIPT), "--version"], capture_output=True, text=True)
         self.assertEqual(ver.returncode, 0, ver.stderr)
-        self.assertIn("2.1.0", ver.stdout)
+        self.assertIn("2.1.1", ver.stdout)
 
         inst = subprocess.run([str(INSTALL_SCRIPT), "--help"], capture_output=True, text=True)
         self.assertEqual(inst.returncode, 0, inst.stderr)
@@ -90,9 +90,9 @@ class ShellAndCliTests(unittest.TestCase):
                 / "share"
                 / "icons"
                 / "hicolor"
-                / "scalable"
+                / "512x512"
                 / "apps"
-                / "io.github.ahmedbakr78.TaskKiller.svg"
+                / "io.github.ahmedbakr78.TaskKiller.png"
             )
             self.assertTrue(bin_path.is_file() and os.access(bin_path, os.X_OK))
             self.assertTrue(desktop_path.is_file())

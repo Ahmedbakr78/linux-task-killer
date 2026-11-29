@@ -38,4 +38,4 @@ jobs:
       - name: Build DEB package
         run: |
           ./packaging/build-deb.sh
-          dpkg-deb --info dist/linux-task-killer_2.1.0_all.deb
+          dpkg-deb --info dist/linux-task-killer_2.1.1_all.deb

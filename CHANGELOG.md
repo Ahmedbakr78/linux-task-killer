@@ -5,6 +5,11 @@ All notable changes to **Linux Task Killer** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1] - 2026-11-29
+
+### Changed
+- **Official Rounded Application Logo**: Generated centered anti-aliased `512x512` (and multi-size `hicolor`) rounded PNG icon from your logo and wired it into the GTK window, desktop launcher, AppImage `.DirIcon`, `.deb` package, README, and GitHub Pages site.
+
 ## [2.1.0] - 2026-11-29
 
 ### Changed & Added

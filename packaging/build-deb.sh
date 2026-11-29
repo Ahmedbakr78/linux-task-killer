@@ -7,9 +7,10 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_DIR="${ROOT_DIR}/packaging"
 BUILD_DIR="${ROOT_DIR}/build/deb"
 DIST_DIR="${ROOT_DIR}/dist"
-VERSION="2.1.0"
+VERSION="2.1.1"
 PKG_NAME="linux-task-killer"
 OUT_DEB="${DIST_DIR}/${PKG_NAME}_${VERSION}_all.deb"
+SRC_PNG="${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.png"
 
 rm -rf "$BUILD_DIR"
 mkdir -p \
@@ -17,22 +18,26 @@ mkdir -p \
     "${BUILD_DIR}/usr/bin" \
     "${BUILD_DIR}/usr/share/applications" \
     "${BUILD_DIR}/usr/share/metainfo" \
-    "${BUILD_DIR}/usr/share/icons/hicolor/scalable/apps" \
-    "${BUILD_DIR}/usr/share/icons/hicolor/256x256/apps" \
     "${BUILD_DIR}/usr/share/doc/${PKG_NAME}" \
     "$DIST_DIR"
 
 install -m 0755 "${ROOT_DIR}/kill-task.sh" "${BUILD_DIR}/usr/bin/kill-task"
 install -m 0644 "${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.desktop" "${BUILD_DIR}/usr/share/applications/io.github.ahmedbakr78.TaskKiller.desktop"
 install -m 0644 "${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.metainfo.xml" "${BUILD_DIR}/usr/share/metainfo/io.github.ahmedbakr78.TaskKiller.metainfo.xml"
-install -m 0644 "${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.svg" "${BUILD_DIR}/usr/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg"
 install -m 0644 "${ROOT_DIR}/README.md" "${BUILD_DIR}/usr/share/doc/${PKG_NAME}/README.md"
 install -m 0644 "${ROOT_DIR}/LICENSE" "${BUILD_DIR}/usr/share/doc/${PKG_NAME}/copyright"
 
-if command -v convert >/dev/null 2>&1; then
-    convert -background none "${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.svg" -resize 256x256 \
-        "${BUILD_DIR}/usr/share/icons/hicolor/256x256/apps/io.github.ahmedbakr78.TaskKiller.png"
-fi
+for sz in 512 256 128 64 48; do
+    dest_dir="${BUILD_DIR}/usr/share/icons/hicolor/${sz}x${sz}/apps"
+    mkdir -p "$dest_dir"
+    if [[ "$sz" -eq 512 ]]; then
+        install -m 0644 "$SRC_PNG" "${dest_dir}/io.github.ahmedbakr78.TaskKiller.png"
+    elif command -v convert >/dev/null 2>&1; then
+        convert "$SRC_PNG" -resize "${sz}x${sz}" "${dest_dir}/io.github.ahmedbakr78.TaskKiller.png"
+    else
+        install -m 0644 "$SRC_PNG" "${dest_dir}/io.github.ahmedbakr78.TaskKiller.png"
+    fi
+done
 
 cat > "${BUILD_DIR}/DEBIAN/control" <<EOF
 Package: ${PKG_NAME}

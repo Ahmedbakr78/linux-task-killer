@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Linux Task Killer Banner" width="100%">
+  <img src="docs/assets/logo.png" alt="Linux Task Killer Logo" width="120">
 </p>
 
-<h1 align="center">Linux Task Killer v2.1.0</h1>
+<h1 align="center">Linux Task Killer v2.1.1</h1>
 
 <p align="center">
   <strong>Fast, installable Linux GUI Task Manager &amp; Safe Process Killer — featuring dedicated White &amp; Dark icon buttons, pure <code>/proc</code> telemetry, Apps / All / Tree views, checkbox multi-selector, Pause/Resume, Renice, Kill Process Tree, Process Inspector, CSV/JSON export, mandatory confirmation, and universal AppImage &amp; DEB packages.</strong>
@@ -78,22 +78,22 @@ Users can install **Linux Task Killer** in four simple ways:
 
 ### 1. Native `.deb` Package (Ubuntu / Zorin OS / Debian — Recommended for System Install)
 
-Double-click `linux-task-killer_2.1.0_all.deb` from [Releases](https://github.com/Ahmedbakr78/linux-task-killer/releases), or install via terminal:
+Double-click `linux-task-killer_2.1.1_all.deb` from [Releases](https://github.com/Ahmedbakr78/linux-task-killer/releases), or install via terminal:
 
 ```bash
-sudo apt install ./linux-task-killer_2.1.0_all.deb
+sudo apt install ./linux-task-killer_2.1.1_all.deb
 ```
 
 This installs `kill-task` into `/usr/bin/kill-task` and registers **Linux Task Killer** in your application menu.
 
 ### 2. Universal AppImage (Any Linux Distro)
 
-Download `Linux_Task_Killer-2.1.0-x86_64.AppImage` from [Releases](https://github.com/Ahmedbakr78/linux-task-killer/releases):
+Download `Linux_Task_Killer-2.1.1-x86_64.AppImage` from [Releases](https://github.com/Ahmedbakr78/linux-task-killer/releases):
 
 ```bash
-chmod +x Linux_Task_Killer-2.1.0-x86_64.AppImage
-./Linux_Task_Killer-2.1.0-x86_64.AppImage             # run directly
-./Linux_Task_Killer-2.1.0-x86_64.AppImage --install   # install to ~/.local/bin & App Menu
+chmod +x Linux_Task_Killer-2.1.1-x86_64.AppImage
+./Linux_Task_Killer-2.1.1-x86_64.AppImage             # run directly
+./Linux_Task_Killer-2.1.1-x86_64.AppImage --install   # install to ~/.local/bin & App Menu
 ```
 
 ### 3. Built-In GUI Install Button
@@ -118,8 +118,8 @@ To uninstall user-local installation:
 
 | Package Format | Host `/proc` & `os.kill` Access | Startup & Size | Verdict |
 | :--- | :--- | :--- | :--- |
-| **AppImage** (`Linux_Task_Killer-2.1.0-x86_64.AppImage`) | **Full native host access** (no PID sandbox) | ~959 KB, portable across distros | **Best Universal Format** |
-| **Debian `.deb`** (`linux-task-killer_2.1.0_all.deb`) | **Full native host access** | ~41 KB, native `apt` & app menu install | **Best for Zorin / Ubuntu / Debian** |
+| **AppImage** (`Linux_Task_Killer-2.1.1-x86_64.AppImage`) | **Full native host access** (no PID sandbox) | ~1.0 MB, portable across distros | **Best Universal Format** |
+| **Debian `.deb`** (`linux-task-killer_2.1.1_all.deb`) | **Full native host access** | ~100 KB, native `apt` & app menu install | **Best for Zorin / Ubuntu / Debian** |
 | **Flatpak / Flathub** (`packaging/flatpak/*.yml`) | Restricted by Bubblewrap PID namespace | Sandboxed | Reference manifest included |
 
 ---
@@ -216,7 +216,7 @@ sequenceDiagram
 | `--zenity` | Force Zenity checklist fallback |
 | `--install` | Install to `~/.local/bin/kill-task` and desktop app menu |
 | `--uninstall` | Remove user installation from `~/.local/bin` and app menu |
-| `-v`, `--version` | Show version (`2.1.0`) |
+| `-v`, `--version` | Show version (`2.1.1`) |
 | `-h`, `--help` | Show CLI help |
 
 ### Keyboard Shortcuts

@@ -7,7 +7,7 @@
 
 set -u
 
-APP_VERSION="2.1.0"
+APP_VERSION="2.1.1"
 SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 
 usage() {
@@ -33,10 +33,11 @@ EOF
 install_user_app() {
     local bin_dir="${HOME}/.local/bin"
     local app_dir="${HOME}/.local/share/applications"
-    local icon_dir="${HOME}/.local/share/icons/hicolor/scalable/apps"
+    local icon_dir="${HOME}/.local/share/icons/hicolor/512x512/apps"
+    local legacy_svg="${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg"
     local bin_path="${bin_dir}/kill-task"
     local desktop_path="${app_dir}/io.github.ahmedbakr78.TaskKiller.desktop"
-    local icon_dest="${icon_dir}/io.github.ahmedbakr78.TaskKiller.svg"
+    local icon_dest="${icon_dir}/io.github.ahmedbakr78.TaskKiller.png"
     local src_bin="$SCRIPT_PATH"
 
     if [[ -n "${APPIMAGE:-}" && -f "${APPIMAGE}" ]]; then
@@ -52,11 +53,13 @@ install_user_app() {
     script_dir="$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)"
     local icon_name="utilities-system-monitor"
     for cand in \
-        "${script_dir}/packaging/io.github.ahmedbakr78.TaskKiller.svg" \
-        "${script_dir}/../share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg" \
-        "${APPDIR:-}/io.github.ahmedbakr78.TaskKiller.svg"; do
+        "${script_dir}/packaging/io.github.ahmedbakr78.TaskKiller.png" \
+        "${script_dir}/docs/assets/logo.png" \
+        "${script_dir}/../share/icons/hicolor/512x512/apps/io.github.ahmedbakr78.TaskKiller.png" \
+        "${APPDIR:-}/io.github.ahmedbakr78.TaskKiller.png"; do
         if [[ -n "$cand" && -f "$cand" ]]; then
             install -m 0644 "$cand" "$icon_dest"
+            rm -f "$legacy_svg"
             icon_name="io.github.ahmedbakr78.TaskKiller"
             break
         fi
@@ -93,9 +96,10 @@ EOF
 uninstall_user_app() {
     local bin_path="${HOME}/.local/bin/kill-task"
     local app_dir="${HOME}/.local/share/applications"
-    local icon_dest="${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg"
+    local icon_png="${HOME}/.local/share/icons/hicolor/512x512/apps/io.github.ahmedbakr78.TaskKiller.png"
+    local icon_svg="${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg"
 
-    rm -f "$bin_path" "${app_dir}/io.github.ahmedbakr78.TaskKiller.desktop" "${app_dir}/task-killer.desktop" "$icon_dest"
+    rm -f "$bin_path" "${app_dir}/io.github.ahmedbakr78.TaskKiller.desktop" "${app_dir}/task-killer.desktop" "$icon_png" "$icon_svg"
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$app_dir" >/dev/null 2>&1 || true
     fi
@@ -1274,10 +1278,29 @@ class TaskKillerWindow(Gtk.Window):
         self._tree_filter_keys: Optional[Set[str]] = None
         self.checked_keys: Set[str] = set()
 
-        for win_icon in ("utilities-system-monitor", "system-run", "application-x-executable"):
-            if self.desktop_index.icon_theme.has_icon(win_icon):
-                self.set_icon_name(win_icon)
-                break
+        logo_set = False
+        script_path = os.environ.get("TASK_KILLER_SCRIPT_PATH", "")
+        script_dir = os.path.dirname(script_path) if script_path else ""
+        for logo_cand in (
+            os.path.join(script_dir, "packaging", "io.github.ahmedbakr78.TaskKiller.png") if script_dir else "",
+            os.path.join(script_dir, "docs", "assets", "logo.png") if script_dir else "",
+            os.path.join(os.environ.get("APPDIR", ""), "io.github.ahmedbakr78.TaskKiller.png") if os.environ.get("APPDIR") else "",
+            os.path.join(script_dir, "..", "share", "icons", "hicolor", "512x512", "apps", "io.github.ahmedbakr78.TaskKiller.png") if script_dir else "",
+            os.path.join(os.path.expanduser("~"), ".local", "share", "icons", "hicolor", "512x512", "apps", "io.github.ahmedbakr78.TaskKiller.png"),
+            "/usr/share/icons/hicolor/512x512/apps/io.github.ahmedbakr78.TaskKiller.png",
+        ):
+            if logo_cand and os.path.isfile(logo_cand):
+                try:
+                    self.set_icon_from_file(logo_cand)
+                    logo_set = True
+                    break
+                except Exception:
+                    pass
+        if not logo_set:
+            for win_icon in ("io.github.ahmedbakr78.TaskKiller", "utilities-system-monitor", "system-run", "application-x-executable"):
+                if self.desktop_index.icon_theme.has_icon(win_icon):
+                    self.set_icon_name(win_icon)
+                    break
 
         if HAS_NOTIFY:
             try:

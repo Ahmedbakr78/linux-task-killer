@@ -3,8 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Linux Task Killer v2.1.0 — Fast GUI Task Manager (White &amp; Dark Mode, AppImage &amp; DEB)</title>
-  <meta name="description" content="Fast installable Linux GUI Task Killer v2.1.0 with White & Dark buttons, pure /proc telemetry, Process Tree, multi-selector checkboxes, Pause/Resume, Renice, Kill Tree, AppImage and DEB.">
+  <title>Linux Task Killer v2.1.1 — Fast GUI Task Manager (White &amp; Dark Mode, AppImage &amp; DEB)</title>
+  <link rel="icon" type="image/png" href="assets/logo.png">
+  <meta name="description" content="Fast installable Linux GUI Task Killer v2.1.1 with White & Dark buttons, pure /proc telemetry, Process Tree, multi-selector checkboxes, Pause/Resume, Renice, Kill Tree, AppImage and DEB.">
   <style>
     :root {
       --bg: #090d16;
@@ -166,7 +167,7 @@
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#top" class="brand"><span class="brand-dot"></span> Linux Task Killer v2.1.0</a>
+      <a href="#top" class="brand"><img src="assets/logo.png" alt="Logo" width="28" height="28" style="border-radius:7px"> Linux Task Killer v2.1.1</a>
       <nav class="nav-links">
         <a href="#demo">Live Preview</a>
         <a href="#features">All Features</a>
@@ -182,18 +183,19 @@
 
   <main id="top" class="container">
     <section class="hero">
-      <div class="pill">v2.1.0 · White &amp; Dark Buttons · Pure /proc Engine · Installable AppImage &amp; DEB</div>
+      <img src="assets/logo.png" alt="Linux Task Killer Logo" width="88" height="88" style="margin-bottom:14px">
+      <div class="pill">v2.1.1 · White &amp; Dark Buttons · Pure /proc Engine · Installable AppImage &amp; DEB</div>
       <h1>Fastest Linux Task Killer with <span class="gradient-text">White &amp; Dark Modes</span></h1>
       <p class="lead">
         Pure <code>/proc</code> telemetry, Apps / All / Tree views, checkbox multi-selection, Pause &amp; Resume, Renice priority,
         Kill Process Tree, Process Inspector, CSV/JSON export, built-in installation, and mandatory kill confirmation.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download AppImage / DEB (v2.1.0)</a>
+        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download AppImage / DEB (v2.1.1)</a>
         <a class="btn btn-secondary" href="https://github.com/Ahmedbakr78/linux-task-killer" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
       <div class="install-box">
-        <code id="install-cmd">./Linux_Task_Killer-2.1.0-x86_64.AppImage --install   # or: sudo apt install ./linux-task-killer_2.1.0_all.deb</code>
+        <code id="install-cmd">./Linux_Task_Killer-2.1.1-x86_64.AppImage --install   # or: sudo apt install ./linux-task-killer_2.1.1_all.deb</code>
         <button class="copy-btn" onclick="copyInstall()">Copy</button>
       </div>
     </section>
@@ -301,8 +303,8 @@
       <p class="section-sub">Every user can install Linux Task Killer natively into their system menu and PATH.</p>
       <table class="ref-table">
         <tr><th>Method</th><th>Artifact / Command</th><th>Details</th></tr>
-        <tr><td><strong>AppImage (Universal)</strong></td><td><code>./Linux_Task_Killer-2.1.0-x86_64.AppImage --install</code></td><td>Runs anywhere with full host `/proc` access; installs binary + desktop menu entry.</td></tr>
-        <tr><td><strong>Debian / Ubuntu / Zorin</strong></td><td><code>sudo apt install ./linux-task-killer_2.1.0_all.deb</code></td><td>Native `.deb` package installing `/usr/bin/kill-task` and menu launcher.</td></tr>
+        <tr><td><strong>AppImage (Universal)</strong></td><td><code>./Linux_Task_Killer-2.1.1-x86_64.AppImage --install</code></td><td>Runs anywhere with full host `/proc` access; installs binary + desktop menu entry.</td></tr>
+        <tr><td><strong>Debian / Ubuntu / Zorin</strong></td><td><code>sudo apt install ./linux-task-killer_2.1.1_all.deb</code></td><td>Native `.deb` package installing `/usr/bin/kill-task` and menu launcher.</td></tr>
         <tr><td><strong>Script / GUI Button</strong></td><td><code>./kill-task.sh --install</code></td><td>Works from terminal or via the HeaderBar <strong>Install</strong> button.</td></tr>
         <tr><td><strong>Flatpak Manifest</strong></td><td><code>packaging/flatpak/io.github.ahmedbakr78.TaskKiller.yml</code></td><td>Reference manifest (AppImage/`.deb` is preferred over sandboxed Flatpak PID namespaces).</td></tr>
       </table>
