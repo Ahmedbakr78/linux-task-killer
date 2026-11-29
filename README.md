@@ -16,7 +16,7 @@
   <a href="https://ahmedbakr78.github.io/linux-task-killer/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-2563eb?style=for-the-badge&logo=githubpages&logoColor=white" alt="Website"></a>
   <a href="https://github.com/Ahmedbakr78/linux-task-killer/releases"><img src="https://img.shields.io/github/v/release/Ahmedbakr78/linux-task-killer?style=for-the-badge&color=16a34a" alt="Latest Release"></a>
   <a href="https://github.com/Ahmedbakr78/linux-task-killer/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Ahmedbakr78/linux-task-killer/ci.yml?style=for-the-badge&label=CI" alt="CI Status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0-f59e0b?style=for-the-badge" alt="AGPL-3.0 License"></a>
   <img src="https://img.shields.io/badge/Themes-White%20%7C%20Dark%20%7C%20Auto-38bdf8?style=for-the-badge" alt="White and Dark Themes">
   <img src="https://img.shields.io/badge/Packages-AppImage%20%7C%20DEB%20%7C%20.sh-6366f1?style=for-the-badge" alt="AppImage and DEB">
   <img src="https://img.shields.io/badge/Platform-Wayland%20%26%20X11-0ea5e9?style=for-the-badge&logo=linux&logoColor=white" alt="Platform">
@@ -509,4 +509,4 @@ Standard Linux user privileges allow raising `nice` (`0` to `+19`) freely, while
 
 Contributions, bug reports, and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-Licensed under the **MIT License** — see [LICENSE](LICENSE).
+Licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE).

@@ -4,7 +4,7 @@
   <name>Linux Task Killer</name>
   <summary>Fast GUI task manager and safe process killer with White/Dark themes</summary>
   <metadata_license>MIT</metadata_license>
-  <project_license>MIT</project_license>
+  <project_license>AGPL-3.0-only</project_license>
   <developer id="io.github.ahmedbakr78">
     <name>Ahmedbakr78</name>
   </developer>
