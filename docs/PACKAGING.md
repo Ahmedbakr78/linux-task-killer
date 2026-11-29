@@ -8,8 +8,8 @@ This document describes how **Linux Task Killer** packages are built, validated,
 
 | Format | Output Artifact | Builder Script | Target Environments | Host `/proc` & Signal Access |
 | :--- | :--- | :--- | :--- | :--- |
-| **AppImage** | `Linux_Task_Killer-2.1.1-x86_64.AppImage` | `packaging/build-appimage.sh` | All x86_64 Linux distros | Direct native host access |
-| **Debian `.deb`** | `linux-task-killer_2.1.1_all.deb` | `packaging/build-deb.sh` | Ubuntu, Zorin OS, Debian, Pop!_OS, Mint | Direct native host access |
+| **AppImage** | `Linux_Task_Killer-2.1.2-x86_64.AppImage` | `packaging/build-appimage.sh` | All x86_64 Linux distros | Direct native host access |
+| **Debian `.deb`** | `linux-task-killer_2.1.2_all.deb` | `packaging/build-deb.sh` | Ubuntu, Zorin OS, Debian, Pop!_OS, Mint | Direct native host access |
 | **Self-Installer `.sh`** | `kill-task.sh --install` / `install.sh` | Built into `kill-task.sh` | Any Linux desktop user (`~/.local`) | Direct native host access |
 | **Flatpak Manifest** | `io.github.ahmedbakr78.TaskKiller.yml` | Reference manifest | Flatpak / Flathub sandboxed builds | Sandboxed PID namespace |
 
@@ -49,12 +49,12 @@ flowchart LR
     Icons --> AppRun["Write AppRun exporting APPDIR & PATH"]
     AppRun --> Validate["desktop-file-validate + appstreamcli validate --no-net"]
     Validate --> Tool["Fetch/use appimagetool-x86_64.AppImage"]
-    Tool --> Out["Output dist/Linux_Task_Killer-2.1.1-x86_64.AppImage"]
+    Tool --> Out["Output dist/Linux_Task_Killer-2.1.2-x86_64.AppImage"]
 ```
 
 ### AppImage Self-Install Behavior
 
-When the user launches `./Linux_Task_Killer-2.1.1-x86_64.AppImage --install` (or clicks the **Install** button inside the GUI):
+When the user launches `./Linux_Task_Killer-2.1.2-x86_64.AppImage --install` (or clicks the **Install** button inside the GUI):
 1. AppImage runtime exports `$APPIMAGE` pointing to the `.AppImage` file path on disk and `$APPDIR` pointing to the mounted SquashFS root.
 2. `install_user_app()` copies `$APPIMAGE` to `~/.local/bin/kill-task` (`chmod 0755`).
 3. The `512x512` rounded PNG icon is installed to `~/.local/share/icons/hicolor/512x512/apps/io.github.ahmedbakr78.TaskKiller.png`.
@@ -93,9 +93,9 @@ Run:
 Install and verify locally:
 
 ```bash
-dpkg-deb --info dist/linux-task-killer_2.1.1_all.deb
-dpkg-deb --contents dist/linux-task-killer_2.1.1_all.deb
-sudo apt install ./dist/linux-task-killer_2.1.1_all.deb
+dpkg-deb --info dist/linux-task-killer_2.1.2_all.deb
+dpkg-deb --contents dist/linux-task-killer_2.1.2_all.deb
+sudo apt install ./dist/linux-task-killer_2.1.2_all.deb
 ```
 
 ---

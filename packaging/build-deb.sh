@@ -7,7 +7,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_DIR="${ROOT_DIR}/packaging"
 BUILD_DIR="${ROOT_DIR}/build/deb"
 DIST_DIR="${ROOT_DIR}/dist"
-VERSION="2.1.1"
+VERSION="2.1.2"
 PKG_NAME="linux-task-killer"
 OUT_DEB="${DIST_DIR}/${PKG_NAME}_${VERSION}_all.deb"
 SRC_PNG="${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.png"
@@ -54,6 +54,32 @@ Description: Fast GUI task manager and safe process killer for Linux
  hierarchical process tree, White/Dark themes, checkbox multi-selector,
  pause/resume, renice, kill tree, live telemetry, and mandatory confirmation.
 EOF
+
+cat > "${BUILD_DIR}/DEBIAN/postinst" <<'EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
+fi
+exit 0
+EOF
+chmod 0755 "${BUILD_DIR}/DEBIAN/postinst"
+
+cat > "${BUILD_DIR}/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor || true
+fi
+exit 0
+EOF
+chmod 0755 "${BUILD_DIR}/DEBIAN/postrm"
 
 dpkg-deb --build --root-owner-group "$BUILD_DIR" "$OUT_DEB"
 echo "Built DEB package: ${OUT_DEB}"

@@ -59,7 +59,7 @@ class ShellAndCliTests(unittest.TestCase):
 
         ver = subprocess.run([str(KILL_SCRIPT), "--version"], capture_output=True, text=True)
         self.assertEqual(ver.returncode, 0, ver.stderr)
-        self.assertIn("2.1.1", ver.stdout)
+        self.assertIn("2.1.2", ver.stdout)
 
         inst = subprocess.run([str(INSTALL_SCRIPT), "--help"], capture_output=True, text=True)
         self.assertEqual(inst.returncode, 0, inst.stderr)
@@ -242,6 +242,10 @@ class EmbeddedLogicTests(unittest.TestCase):
                 win = TaskKillerWindow(start_view="all", start_theme="light")
                 self.assertFalse(hasattr(win, "show_features_dialog"))
                 self.assertTrue(hasattr(win, "install_btn"))
+                win.show_all()
+                win._sync_optional_panels()
+                while Gtk.events_pending():
+                    Gtk.main_iteration()
                 self.assertEqual(win.theme_mode, "light")
                 self.assertTrue(win.btn_theme_light.get_active())
 

@@ -1,6 +1,6 @@
-# Usage & Power Features Guide (v2.1.1)
+# Usage & Power Features Guide (v2.1.2)
 
-This guide covers installation, themes, views, checkbox multi-selection, and process management workflows in **Linux Task Killer v2.1.1**.
+This guide covers installation, themes, views, checkbox multi-selection, and process management workflows in **Linux Task Killer v2.1.2**.
 
 ---
 
@@ -11,10 +11,10 @@ This guide covers installation, themes, views, checkbox multi-selection, and pro
 ./kill-task.sh --install
 
 # Or install the AppImage to your menu
-./Linux_Task_Killer-2.1.1-x86_64.AppImage --install
+./Linux_Task_Killer-2.1.2-x86_64.AppImage --install
 
 # Or install via native DEB package (Ubuntu / Zorin OS / Debian)
-sudo apt install ./linux-task-killer_2.1.1_all.deb
+sudo apt install ./linux-task-killer_2.1.2_all.deb
 
 # Launch directly in White (Light) or Dark Mode
 ./kill-task.sh --theme=light

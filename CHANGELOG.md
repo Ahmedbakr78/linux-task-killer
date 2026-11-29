@@ -5,6 +5,13 @@ All notable changes to **Linux Task Killer** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.2] - 2026-11-29
+
+### Fixed
+- **Startup Crash (`ModelButton.set_text`)**: Fixed `AttributeError` in `_refresh_install_ui()` when showing the window (`set_property("text", ...)` instead of `.set_text(...)`) that prevented the `.deb`, `.AppImage`, and `.sh` GUI from opening.
+- **System vs User Install Detection**: Added separate `is_system_installed()` and `is_user_installed()` checks so `.deb` installations disable the user uninstall item instead of treating system installs as removable from `~/.local`.
+- **DEB Post-Install & Post-Remove Hooks**: Added `DEBIAN/postinst` and `DEBIAN/postrm` scripts in `packaging/build-deb.sh` to refresh desktop and icon caches automatically.
+
 ## [2.1.1] - 2026-11-29
 
 ### Changed

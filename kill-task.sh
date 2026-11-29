@@ -7,7 +7,7 @@
 
 set -u
 
-APP_VERSION="2.1.1"
+APP_VERSION="2.1.2"
 SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 
 usage() {
@@ -1465,7 +1465,11 @@ class TaskKillerWindow(Gtk.Window):
         return btn
 
     @staticmethod
-    def is_app_installed() -> bool:
+    def is_system_installed() -> bool:
+        return os.path.isfile("/usr/share/applications/io.github.ahmedbakr78.TaskKiller.desktop")
+
+    @staticmethod
+    def is_user_installed() -> bool:
         user_desktop = os.path.join(
             os.path.expanduser("~"),
             ".local",
@@ -1473,17 +1477,28 @@ class TaskKillerWindow(Gtk.Window):
             "applications",
             "io.github.ahmedbakr78.TaskKiller.desktop",
         )
-        sys_desktop = "/usr/share/applications/io.github.ahmedbakr78.TaskKiller.desktop"
-        return os.path.isfile(user_desktop) or os.path.isfile(sys_desktop)
+        return os.path.isfile(user_desktop)
+
+    @classmethod
+    def is_app_installed(cls) -> bool:
+        return cls.is_system_installed() or cls.is_user_installed()
 
     def _refresh_install_ui(self) -> None:
-        installed = self.is_app_installed()
+        sys_inst = self.is_system_installed()
+        user_inst = self.is_user_installed()
+        installed = sys_inst or user_inst
         if hasattr(self, "install_btn"):
             self.install_btn.set_visible(not installed)
         if hasattr(self, "menu_install_btn"):
-            self.menu_install_btn.set_text(
-                "Uninstall from App Menu..." if installed else "Install to App Menu..."
-            )
+            if sys_inst:
+                self.menu_install_btn.set_property("text", "Installed (System Package)")
+                self.menu_install_btn.set_sensitive(False)
+            elif user_inst:
+                self.menu_install_btn.set_property("text", "Uninstall from App Menu...")
+                self.menu_install_btn.set_sensitive(True)
+            else:
+                self.menu_install_btn.set_property("text", "Install to App Menu...")
+                self.menu_install_btn.set_sensitive(True)
 
     def install_or_uninstall_interactive(self) -> None:
         installed = self.is_app_installed()

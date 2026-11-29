@@ -9,7 +9,7 @@ BUILD_DIR="${ROOT_DIR}/build/appimage"
 APPDIR="${BUILD_DIR}/AppDir"
 TOOLS_DIR="${ROOT_DIR}/build/tools"
 DIST_DIR="${ROOT_DIR}/dist"
-VERSION="2.1.1"
+VERSION="2.1.2"
 OUT_APPIMAGE="${DIST_DIR}/Linux_Task_Killer-${VERSION}-x86_64.AppImage"
 SRC_PNG="${PKG_DIR}/io.github.ahmedbakr78.TaskKiller.png"
 

@@ -26,6 +26,11 @@
   <url type="homepage">https://ahmedbakr78.github.io/linux-task-killer/</url>
   <url type="vcs-browser">https://github.com/Ahmedbakr78/linux-task-killer</url>
   <releases>
+    <release version="2.1.2" date="2026-11-29">
+      <description>
+        <p>Fixed GTK ModelButton text property bug preventing startup on launch, improved system vs user install detection, and added DEB postinst/postrm desktop cache hooks.</p>
+      </description>
+    </release>
     <release version="2.1.1" date="2026-11-29">
       <description>
         <p>Added official centered rounded application logo across window, AppImage, DEB, desktop menu, README, and website.</p>
