@@ -1,15 +1,15 @@
 # Safety & Security Model
 
-**Linux Task Killer** is engineered to make process management safe for everyday desktop use while preventing accidental session termination or markup/injection bugs.
+**Linux Task Killer** is engineered around least privilege, explicit user consent, and robust handling of Linux process lifecycles.
 
 ---
 
 ## 1. Mandatory Confirmation Safeguards
 
-No code path in `kill-task.sh` sends a termination signal without explicit interactive confirmation:
+No destructive signal (`SIGTERM`, `SIGKILL`) is ever sent without explicit confirmation:
 
-- Both GTK 3 (`confirm_and_kill_selected`) and Zenity (`zenity --question --default-cancel`) display the target task name(s), PID(s), and resource usage before signaling.
-- **Cancel** (`Gtk.ResponseType.CANCEL`) and **Keep Running** are explicitly set as default responses and given initial keyboard focus (`grab_focus()`), preventing accidental `Enter` confirmation.
+- Both GTK 3 (`confirm_and_kill_selected`) and Zenity (`zenity --question --default-cancel`) show target names, PIDs, child/tree counts, memory, and CPU % before acting.
+- **Cancel** (`Gtk.ResponseType.CANCEL`) and **Keep Running** are set as default responses and given initial focus (`grab_focus()`), preventing accidental `Enter` confirmation.
 
 ---
 
@@ -17,58 +17,58 @@ No code path in `kill-task.sh` sends a termination signal without explicit inter
 
 ### Core Desktop / Session Processes (`CRITICAL_NAMES`)
 
-Processes listed in `CRITICAL_NAMES` are essential for your active GNOME/Wayland/X11 session, D-Bus messaging, or audio stack:
-
-```text
-systemd, (sd-pam), gnome-shell, gnome-session-binary, gnome-session-ctl,
-gdm-wayland-session, gdm-x-session, dbus-daemon, dbus-broker,
-pipewire, pipewire-pulse, wireplumber, xwayland, mutter-x11-frames,
-gnome-keyring-daemon
-```
-
-- Hidden from the default **Apps** view so you cannot click them by mistake.
-- Visible in **All Processes** with an amber `[system]` tag.
-- Selecting any of them triggers a `WARNING` confirmation dialog explaining that killing it may log you out or disrupt your desktop/audio.
+| Process Name | Role | Protection |
+| :--- | :--- | :--- |
+| `systemd`, `(sd-pam)` | User service manager | Hidden in Apps; `[system]` + warning |
+| `gnome-shell`, `gnome-session-binary`, `gnome-session-ctl` | Desktop compositor & session | Hidden in Apps; `[system]` + warning |
+| `gdm-wayland-session`, `gdm-x-session`, `xwayland`, `mutter-x11-frames` | Display server & XWayland | Hidden in Apps; `[system]` + warning |
+| `dbus-daemon`, `dbus-broker` | Desktop IPC bus | Hidden in Apps; `[system]` + warning |
+| `pipewire`, `pipewire-pulse`, `wireplumber` | Audio/media routing | Hidden in Apps; `[system]` + warning |
+| `gnome-keyring-daemon` | Secrets & SSH keyring | Hidden in Apps; `[system]` + warning |
 
 ### Ancestor Process Protection
 
-During `collect_processes()`, the script builds `ancestors` by walking parent PIDs (`ppid_map`) from `self_pid` up to PID `1` (excluding PID `1`). If any selected task or grouped app contains an ancestor PID (such as the terminal or IDE hosting the running script), the confirmation dialog displays:
+```mermaid
+flowchart LR
+    Self["TaskKillerWindow (self_pid)"] --> P1["Walk ppid_map[cur]"]
+    P1 --> P2["Parent Terminal / IDE / Shell"]
+    P2 --> Root["Stop before PID 1"]
+    P2 -. "Marked is_ancestor = True" .-> Warn["Display loud ancestor warning in Confirmation Dialog"]
+```
+
+During `ProcSampler.sample()`, parent PIDs from `self_pid` up to PID `1` are marked `is_ancestor=True` and `is_critical=True`. Selecting any task containing an ancestor displays:
 
 > *Warning: This task is an ancestor of Task Killer (killing it may close your terminal or this window).*
 
 ### Desktop Infrastructure (`INFRA_NAMES` & `INFRA_PREFIXES`)
 
-To keep the **Apps** list focused on applications you actually open, low-level session services are classified as `is_infra=True` (and remain accessible in **All Processes**):
-
-- `INFRA_NAMES`: All `CRITICAL_NAMES` plus `at-spi-bus-launcher`, `at-spi2-registryd`, `dconf-service`, `evolution-addressbook-factory`, `evolution-calendar-factory`, `evolution-source-registry`, `flatpak-portal`, `flatpak-session-helper`, `gcr-ssh-agent`, `gnome-shell-calendar-server`, `goa-daemon`, `goa-identity-service`, `ibus-daemon`, `ibus-dconf`, `ibus-engine-simple`, `ibus-portal`, `ibus-x11`, `p11-kit-remote`, `p11-kit-server`, `ssh-agent`, `tracker-miner-fs-3`, `xdg-dbus-proxy`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-gtk`, `xdg-document-portal`, `xdg-permission-store`, `bwrap`.
-- `INFRA_PREFIXES`: `gvfs`, `gsd-`, `xdg-desktop-portal`, `at-spi`.
-- Special heuristics:
-  - `gjs` processes running `/usr/share/gnome-shell/` or GNOME Shell `extensions/` are treated as desktop infrastructure.
-  - Bare interactive shells (`bash`, `zsh`, `fish`, `sh`, `dash` with no script argument) are hidden in **Apps** mode, while shells executing scripts (e.g. `bash myscript.sh`) remain visible.
-  - Systemd scopes matching `org.gnome.SettingsDaemon*` or `at-spi*` are classified as infrastructure.
+Hidden in the default **Apps** view (still accessible in **All** and **Tree** views):
+- **Exact names (`INFRA_NAMES`)**: All `CRITICAL_NAMES` plus `at-spi-bus-launcher`, `at-spi2-registryd`, `dconf-service`, `evolution-addressbook-factory`, `evolution-calendar-factory`, `evolution-source-registry`, `flatpak-portal`, `flatpak-session-helper`, `gcr-ssh-agent`, `gnome-shell-calendar-server`, `goa-daemon`, `goa-identity-service`, `ibus-daemon`, `ibus-dconf`, `ibus-engine-simple`, `ibus-portal`, `ibus-x11`, `p11-kit-remote`, `p11-kit-server`, `ssh-agent`, `tracker-miner-fs-3`, `xdg-dbus-proxy`, `xdg-desktop-portal`, `xdg-desktop-portal-gnome`, `xdg-desktop-portal-gtk`, `xdg-document-portal`, `xdg-permission-store`, `bwrap`.
+- **Prefixes (`INFRA_PREFIXES`)**: `gvfs`, `gsd-`, `xdg-desktop-portal`, `at-spi`.
+- **Heuristics**: `gjs` running `/usr/share/gnome-shell/` or GNOME Shell `extensions/`, bare interactive shells (`bash`, `zsh`, `fish`, `sh`, `dash` with no script argument), and `org.gnome.SettingsDaemon*` / `at-spi*` scopes.
 
 ---
 
-## 3. Graceful Shutdown vs. Force Kill Semantics
+## 3. Graceful Shutdown, Survivor Check & Zombie Handling
 
 ```mermaid
 flowchart LR
-    Confirm{"User Choice"} -- "Kill (SIGTERM)" --> RootSignal["Send SIGTERM to root_pids only"]
+    Confirm{"User Choice"} -- "Kill (SIGTERM)" --> RootSignal["Send SIGTERM to root_pids (or tree)"]
     RootSignal --> Wait["Wait 1300ms"]
-    Wait --> Check["Check /proc/pid/stat (ignore state 'Z' zombies)"]
+    Wait --> Check["Inspect /proc/pid/stat (skip state 'Z' zombies)"]
     Check -- "All exited" --> Done["Refresh & prune checked_keys"]
-    Check -- "Survivors found" --> Prompt["Ask user: Force Kill (SIGKILL)?"]
+    Check -- "Survivors alive" --> Prompt["Prompt: Force Kill (SIGKILL)?"]
     Prompt -- "Yes" --> KillAll["Send SIGKILL to surviving PIDs"]
-    Confirm -- "Force Kill (SIGKILL)" --> GroupKill["Send SIGKILL to all PIDs in group"]
+    Confirm -- "Force Kill (SIGKILL)" --> GroupKill["Send SIGKILL to all target PIDs"]
 ```
 
-- **Why `SIGTERM` targets `root_pids` first**: Sending `SIGTERM` to every renderer/utility subprocess simultaneously can cause multi-process browsers or Electron apps to register abnormal crashes. Signaling `root_pids` lets the main process tear down its children cleanly.
-- **Why zombies (`Z`) are ignored**: Once a child terminates, `/proc/<pid>` can briefly remain until its parent calls `wait()`. Inspecting `/proc/<pid>/stat` state prevents falsely reporting a terminated zombie process as still alive.
+- **Why `SIGTERM` targets `root_pids` first**: Letting main browser/IDE processes coordinate shutdown prevents abnormal crash-recovery banners on restart.
+- **Why Zombie (`Z`) states are excluded**: Processes waiting for parent `wait()` still retain `/proc/<pid>` briefly; ignoring `Z` prevents false survivor alerts.
 
 ---
 
 ## 4. Wayland Safety & Input Escaping
 
-- **No `xkill` dependency**: `xkill` only interacts with X11/XWayland clients and cannot kill native Wayland surfaces on Zorin OS / GNOME Wayland. Using `/proc` + `os.kill` works identically across Wayland and X11.
-- **Zero shell injection**: Process commands in the GTK 3 backend are read directly from `/proc/<pid>/cmdline` and passed to `os.kill(pid, sig)` without shell evaluation.
-- **Pango markup safety**: Dynamic task names and subtitles rendered via GTK `markup` are escaped through `GLib.markup_escape_text()`, and Zenity dialogs pass `--no-markup` so process arguments containing `<`, `>`, or `&` never break dialog rendering.
+- **No `xkill` reliance**: `xkill` fails on native Wayland windows; direct `/proc` + `os.kill` works uniformly across Wayland and X11.
+- **Zero shell interpolation**: Signals and priorities use `os.kill(pid, sig)` and `os.setpriority(os.PRIO_PROCESS, pid, nice_val)` directly.
+- **Markup safety**: Dynamic strings pass through `GLib.markup_escape_text()` in GTK 3 and `--no-markup` in Zenity.

@@ -42,6 +42,8 @@ class ShellAndCliTests(unittest.TestCase):
             ROOT_DIR / "docs" / "USAGE.md",
             ROOT_DIR / "docs" / "ARCHITECTURE.md",
             ROOT_DIR / "docs" / "SAFETY.md",
+            ROOT_DIR / "docs" / "PACKAGING.md",
+            ROOT_DIR / "docs" / "DEVELOPMENT.md",
             ROOT_DIR / "docs" / "index.html",
         ]
         for path in targets:
