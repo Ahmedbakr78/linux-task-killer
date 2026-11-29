@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Linux Task Killer v2.0.0 — Fast GUI Task Manager & Process Killer
+# Linux Task Killer v2.1.0 — Fast GUI Task Manager & Process Killer
 # Supports GTK 3 (Apps / All Processes / Process Tree, White & Dark themes,
 # live telemetry, checkbox multi-selector, pause/resume, renice, kill tree,
-# process inspector, CSV/JSON export, desktop notifications, optional tray)
-# with automatic Zenity checklist fallback.
+# process inspector, CSV/JSON export, desktop notifications, optional tray,
+# and built-in user installation) with automatic Zenity checklist fallback.
 
 set -u
 
-APP_VERSION="2.0.0"
+APP_VERSION="2.1.0"
+SCRIPT_PATH="$(readlink -f -- "${BASH_SOURCE[0]}")"
 
 usage() {
     cat <<'EOF'
@@ -22,9 +23,83 @@ Options:
   --theme=MODE           Set theme: light (white), dark, or system
   --tray                 Enable system tray indicator icon (if supported)
   --zenity               Use the lightweight Zenity checklist fallback
+  --install              Install to ~/.local/bin and desktop application menu
+  --uninstall            Remove user installation from ~/.local/bin and menu
   -v, --version          Show version and exit
   -h, --help             Show this help message and exit
 EOF
+}
+
+install_user_app() {
+    local bin_dir="${HOME}/.local/bin"
+    local app_dir="${HOME}/.local/share/applications"
+    local icon_dir="${HOME}/.local/share/icons/hicolor/scalable/apps"
+    local bin_path="${bin_dir}/kill-task"
+    local desktop_path="${app_dir}/io.github.ahmedbakr78.TaskKiller.desktop"
+    local icon_dest="${icon_dir}/io.github.ahmedbakr78.TaskKiller.svg"
+    local src_bin="$SCRIPT_PATH"
+
+    if [[ -n "${APPIMAGE:-}" && -f "${APPIMAGE}" ]]; then
+        src_bin="${APPIMAGE}"
+    fi
+
+    mkdir -p "$bin_dir" "$app_dir" "$icon_dir"
+    if [[ "$(readlink -f -- "$src_bin")" != "$(readlink -f -- "$bin_path" 2>/dev/null || echo "")" ]]; then
+        install -m 0755 "$src_bin" "$bin_path"
+    fi
+
+    local script_dir
+    script_dir="$(cd -- "$(dirname -- "$SCRIPT_PATH")" && pwd)"
+    local icon_name="utilities-system-monitor"
+    for cand in \
+        "${script_dir}/packaging/io.github.ahmedbakr78.TaskKiller.svg" \
+        "${script_dir}/../share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg" \
+        "${APPDIR:-}/io.github.ahmedbakr78.TaskKiller.svg"; do
+        if [[ -n "$cand" && -f "$cand" ]]; then
+            install -m 0644 "$cand" "$icon_dest"
+            icon_name="io.github.ahmedbakr78.TaskKiller"
+            break
+        fi
+    done
+
+    cat > "$desktop_path" <<EOF
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Linux Task Killer
+GenericName=GUI Task Manager and Process Killer
+Comment=Inspect, pause, renice, and safely kill running tasks with confirmation
+Exec=${bin_path}
+Icon=${icon_name}
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;kill;process;monitor;pid;app;memory;cpu;
+StartupNotify=true
+EOF
+    chmod 0644 "$desktop_path"
+    rm -f "${app_dir}/task-killer.desktop"
+
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$app_dir" >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+    fi
+
+    echo "Installed Linux Task Killer to: ${bin_path}"
+    echo "Created application menu entry: ${desktop_path}"
+}
+
+uninstall_user_app() {
+    local bin_path="${HOME}/.local/bin/kill-task"
+    local app_dir="${HOME}/.local/share/applications"
+    local icon_dest="${HOME}/.local/share/icons/hicolor/scalable/apps/io.github.ahmedbakr78.TaskKiller.svg"
+
+    rm -f "$bin_path" "${app_dir}/io.github.ahmedbakr78.TaskKiller.desktop" "${app_dir}/task-killer.desktop" "$icon_dest"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$app_dir" >/dev/null 2>&1 || true
+    fi
+    echo "Uninstalled Linux Task Killer from ${bin_path} and ${app_dir}."
 }
 
 START_VIEW=""
@@ -60,6 +135,14 @@ for arg in "$@"; do
         --zenity)
             FORCE_ZENITY=1
             ;;
+        --install)
+            install_user_app
+            exit 0
+            ;;
+        --uninstall)
+            uninstall_user_app
+            exit 0
+            ;;
         -v|--version)
             echo "Linux Task Killer ${APP_VERSION}"
             exit 0
@@ -75,6 +158,8 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+export TASK_KILLER_SCRIPT_PATH="$SCRIPT_PATH"
 
 if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
     echo "Error: No graphical display detected (DISPLAY and WAYLAND_DISPLAY are unset)." >&2
@@ -386,12 +471,6 @@ progressbar progress {
     min-height: 7px;
     border-radius: 4px;
 }
-.feature-card {
-    background-color: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    padding: 10px 12px;
-}
 """
 
 DARK_CSS = b"""
@@ -503,59 +582,7 @@ progressbar progress {
     min-height: 7px;
     border-radius: 4px;
 }
-.feature-card {
-    background-color: #161b22;
-    border: 1px solid #30363d;
-    border-radius: 8px;
-    padding: 10px 12px;
-}
 """
-
-FEATURE_CATEGORIES = [
-    (
-        "Dual Theme Engine (White & Dark)",
-        "Switch effortlessly between crisp White (Light) Mode, Obsidian Dark Mode, or System Desktop theme via the HeaderBar toggle or Ctrl+T. Theme preference persists automatically.",
-    ),
-    (
-        "Ultra-Fast Native /proc Engine",
-        "Reads /proc/stat, /proc/meminfo, and /proc/<pid> directly in Python with (pid, starttime) metadata caching — refreshes 100+ tasks in milliseconds without spawning ps.",
-    ),
-    (
-        "Three Smart View Modes (Apps / All / Tree)",
-        "Apps groups multi-process desktop & Flatpak/Snap apps via systemd cgroups; All shows every individual user PID; Tree renders expandable parent-child hierarchies.",
-    ),
-    (
-        "Checkbox Multi-Selector + Quick Filters",
-        "Check individual rows, toggle all visible matches via header checkbox or Ctrl+A, press Space on highlighted rows, and filter by High CPU (>=5%), High RAM (>=100 MB), or Paused/Zombie.",
-    ),
-    (
-        "Live System Telemetry & CPU Sparkline",
-        "Real-time Cairo CPU usage curve, RAM & Swap progress bars, system load average, core count, and configurable refresh intervals (1s Turbo, 2s, 3s, 5s, or Paused).",
-    ),
-    (
-        "Process Control Power Actions",
-        "Pause (SIGSTOP) and Resume (SIGCONT) heavy tasks without losing state, Kill Process Tree recursively, adjust CPU priority (Renice), copy PID/command, or open executable folder.",
-    ),
-    (
-        "Process Inspector & Snapshot Export",
-        "Toggle the Inspector Drawer for full PPID/PGID/threads/nice/uptime/cgroup details, and export your live process snapshot to CSV or JSON.",
-    ),
-    (
-        "Mandatory Confirmation & Safeguards",
-        "Never kills silently: Cancel is focused by default, ancestor & core session processes show warnings, SIGTERM targets root PIDs first, and frozen survivors prompt Force Kill after 1.3s.",
-    ),
-]
-
-SHORTCUTS_LIST = [
-    ("Ctrl+F", "Focus live search box"),
-    ("Ctrl+A", "Select all visible rows"),
-    ("Ctrl+T", "Cycle White / Dark / System theme"),
-    ("Ctrl+I", "Toggle Process Inspector panel"),
-    ("Space", "Toggle checkboxes on highlighted rows"),
-    ("Delete", "Open Kill confirmation dialog"),
-    ("F5 / Ctrl+R", "Refresh process list immediately"),
-    ("Esc", "Clear search box"),
-]
 
 
 @dataclass
@@ -1332,19 +1359,16 @@ class TaskKillerWindow(Gtk.Window):
                 gtk_settings.set_property("gtk-application-prefer-dark-theme", False)
             css_bytes = LIGHT_CSS
             is_dark_spark = False
-            btn_label = "☀ White"
         elif mode == "dark":
             if gtk_settings:
                 gtk_settings.set_property("gtk-application-prefer-dark-theme", True)
             css_bytes = DARK_CSS
             is_dark_spark = True
-            btn_label = "🌙 Dark"
         else:
             if gtk_settings:
                 gtk_settings.reset_property("gtk-application-prefer-dark-theme")
             css_bytes = None
             is_dark_spark = True
-            btn_label = "⚙ System"
 
         if css_bytes and screen is not None:
             provider = Gtk.CssProvider()
@@ -1356,17 +1380,131 @@ class TaskKillerWindow(Gtk.Window):
             )
             self._css_provider = provider
 
-        self.theme_btn.set_label(btn_label)
+        self._updating_theme_btns = True
+        try:
+            target_btn = {
+                "light": self.btn_theme_light,
+                "dark": self.btn_theme_dark,
+                "system": self.btn_theme_system,
+            }[mode]
+            if not target_btn.get_active():
+                target_btn.set_active(True)
+        finally:
+            self._updating_theme_btns = False
+
         self.sparkline.is_dark = is_dark_spark
         self.sparkline.queue_draw()
 
         if persist:
             self._persist_settings()
 
+    def _on_theme_btn_toggled(self, btn: Gtk.RadioButton, mode: str) -> None:
+        if getattr(self, "_updating_theme_btns", False) or not btn.get_active():
+            return
+        self.apply_theme(mode)
+
     def _cycle_theme(self, *_args: object) -> None:
         order = ("light", "dark", "system")
         next_mode = order[(order.index(self.theme_mode) + 1) % len(order)]
         self.apply_theme(next_mode)
+
+    @staticmethod
+    def _make_icon_button(icon_name: str, label: str, tooltip: str = "") -> Gtk.Button:
+        btn = Gtk.Button()
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.BUTTON)
+        lbl = Gtk.Label(label=label)
+        box.pack_start(img, False, False, 0)
+        box.pack_start(lbl, False, False, 0)
+        btn.add(box)
+        btn._btn_icon = img
+        btn._btn_label = lbl
+        if tooltip:
+            btn.set_tooltip_text(tooltip)
+        return btn
+
+    @staticmethod
+    def _make_icon_radio(
+        group: Optional[Gtk.RadioButton],
+        icon_name: str,
+        label: str,
+        tooltip: str,
+    ) -> Gtk.RadioButton:
+        btn = Gtk.RadioButton.new_from_widget(group)
+        btn.set_mode(False)
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.BUTTON)
+        lbl = Gtk.Label(label=label)
+        box.pack_start(img, False, False, 0)
+        box.pack_start(lbl, False, False, 0)
+        btn.add(box)
+        btn.set_tooltip_text(tooltip)
+        return btn
+
+    @staticmethod
+    def is_app_installed() -> bool:
+        user_desktop = os.path.join(
+            os.path.expanduser("~"),
+            ".local",
+            "share",
+            "applications",
+            "io.github.ahmedbakr78.TaskKiller.desktop",
+        )
+        sys_desktop = "/usr/share/applications/io.github.ahmedbakr78.TaskKiller.desktop"
+        return os.path.isfile(user_desktop) or os.path.isfile(sys_desktop)
+
+    def _refresh_install_ui(self) -> None:
+        installed = self.is_app_installed()
+        if hasattr(self, "install_btn"):
+            self.install_btn.set_visible(not installed)
+        if hasattr(self, "menu_install_btn"):
+            self.menu_install_btn.set_text(
+                "Uninstall from App Menu..." if installed else "Install to App Menu..."
+            )
+
+    def install_or_uninstall_interactive(self) -> None:
+        installed = self.is_app_installed()
+        action_flag = "--uninstall" if installed else "--install"
+        title = "Uninstall Linux Task Killer?" if installed else "Install Linux Task Killer?"
+        body = (
+            "Remove ~/.local/bin/kill-task and the desktop application menu entry?"
+            if installed
+            else "Install Linux Task Killer to ~/.local/bin/kill-task and add it to your desktop application menu?"
+        )
+        confirm_lbl = "Uninstall" if installed else "Install App"
+
+        dialog = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE,
+            text=title,
+        )
+        dialog.format_secondary_text(body)
+        cancel_btn = dialog.add_button("Cancel", Gtk.ResponseType.CANCEL)
+        ok_btn = dialog.add_button(confirm_lbl, Gtk.ResponseType.ACCEPT)
+        if not installed:
+            ok_btn.get_style_context().add_class("suggested-action")
+        dialog.set_default_response(Gtk.ResponseType.ACCEPT)
+        cancel_btn.grab_focus()
+
+        if self._run_modal_dialog(dialog) != Gtk.ResponseType.ACCEPT:
+            return
+
+        script_path = os.environ.get("TASK_KILLER_SCRIPT_PATH") or os.environ.get("APPIMAGE")
+        if not script_path or not os.path.exists(script_path):
+            self._show_error("Install Failed", "Could not locate installer source path.")
+            return
+
+        res = subprocess.run([script_path, action_flag], capture_output=True, text=True)
+        if res.returncode != 0:
+            self._show_error("Operation Failed", res.stderr or res.stdout or "Unknown error")
+            return
+
+        self._refresh_install_ui()
+        msg = "Uninstalled from application menu" if installed else "Installed to ~/.local/bin/kill-task and App Menu"
+        self.status_label.set_text(msg)
+        self._notify("Linux Task Killer", msg)
 
     def _build_ui(self) -> None:
         self.header = Gtk.HeaderBar(title="Task Killer")
@@ -1398,10 +1536,10 @@ class TaskKillerWindow(Gtk.Window):
             mode_box.pack_start(b, False, False, 0)
         self.header.pack_start(mode_box)
 
-        # Header Right Controls: Menu, Features, Refresh, Speed, Theme
+        # Header Right Controls: Menu, Refresh, Speed, Install, Theme Buttons
         menu_btn = Gtk.MenuButton()
         menu_btn.set_image(Gtk.Image.new_from_icon_name("open-menu-symbolic", Gtk.IconSize.BUTTON))
-        menu_btn.set_tooltip_text("Tools, Export & Settings")
+        menu_btn.set_tooltip_text("Tools, Export & Install")
         menu_btn.set_popover(self._build_tools_popover())
         self.header.pack_end(menu_btn)
 
@@ -1418,15 +1556,32 @@ class TaskKillerWindow(Gtk.Window):
         self.speed_combo.connect("changed", self._on_speed_changed)
         self.header.pack_end(self.speed_combo)
 
-        features_btn = Gtk.Button(label="✨ Features")
-        features_btn.set_tooltip_text("View full feature list & keyboard shortcuts")
-        features_btn.connect("clicked", lambda *_: self.show_features_dialog())
-        self.header.pack_end(features_btn)
+        self.install_btn = self._make_icon_button(
+            "system-software-install-symbolic",
+            "Install",
+            "Install Linux Task Killer to your application menu",
+        )
+        self.install_btn.get_style_context().add_class("suggested-action")
+        self.install_btn.connect("clicked", lambda *_: self.install_or_uninstall_interactive())
+        self.header.pack_end(self.install_btn)
 
-        self.theme_btn = Gtk.Button(label="⚙ System")
-        self.theme_btn.set_tooltip_text("Switch White (Light) / Dark / System theme (Ctrl+T)")
-        self.theme_btn.connect("clicked", self._cycle_theme)
-        self.header.pack_end(self.theme_btn)
+        theme_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        theme_box.get_style_context().add_class("linked")
+        self.btn_theme_light = self._make_icon_radio(
+            None, "weather-clear-symbolic", "White", "White (Light) Theme (Ctrl+T)"
+        )
+        self.btn_theme_dark = self._make_icon_radio(
+            self.btn_theme_light, "weather-clear-night-symbolic", "Dark", "Dark Theme (Ctrl+T)"
+        )
+        self.btn_theme_system = self._make_icon_radio(
+            self.btn_theme_light, "preferences-system-symbolic", "Auto", "Follow System Theme (Ctrl+T)"
+        )
+        self.btn_theme_light.connect("toggled", self._on_theme_btn_toggled, "light")
+        self.btn_theme_dark.connect("toggled", self._on_theme_btn_toggled, "dark")
+        self.btn_theme_system.connect("toggled", self._on_theme_btn_toggled, "system")
+        for b in (self.btn_theme_light, self.btn_theme_dark, self.btn_theme_system):
+            theme_box.pack_start(b, False, False, 0)
+        self.header.pack_end(theme_box)
 
         # Main vertical container
         vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -1589,11 +1744,11 @@ class TaskKillerWindow(Gtk.Window):
         self.inspector_title.set_ellipsize(Pango.EllipsizeMode.END)
         insp_top.pack_start(self.inspector_title, True, True, 0)
 
-        self.copy_pid_btn = Gtk.Button(label="Copy PID")
+        self.copy_pid_btn = self._make_icon_button("edit-copy-symbolic", "Copy PID")
         self.copy_pid_btn.connect("clicked", lambda *_: self._copy_focused_field("pid"))
-        self.copy_cmd_btn = Gtk.Button(label="Copy Cmd")
+        self.copy_cmd_btn = self._make_icon_button("edit-copy-symbolic", "Copy Cmd")
         self.copy_cmd_btn.connect("clicked", lambda *_: self._copy_focused_field("cmd"))
-        self.open_dir_btn = Gtk.Button(label="Open Folder")
+        self.open_dir_btn = self._make_icon_button("folder-open-symbolic", "Open Folder")
         self.open_dir_btn.connect("clicked", lambda *_: self._open_focused_folder())
         for b in (self.copy_pid_btn, self.copy_cmd_btn, self.open_dir_btn):
             b.set_sensitive(False)
@@ -1614,12 +1769,14 @@ class TaskKillerWindow(Gtk.Window):
 
         sel_btns = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         sel_btns.get_style_context().add_class("linked")
-        self.select_all_btn = Gtk.Button(label="Select All")
-        self.select_all_btn.set_tooltip_text("Check all visible tasks (Ctrl+A)")
+        self.select_all_btn = self._make_icon_button(
+            "edit-select-all-symbolic", "Select All", "Check all visible tasks (Ctrl+A)"
+        )
         self.select_all_btn.connect("clicked", lambda *_: self.set_all_visible_checked(True))
 
-        self.clear_sel_btn = Gtk.Button(label="Clear")
-        self.clear_sel_btn.set_tooltip_text("Uncheck all tasks")
+        self.clear_sel_btn = self._make_icon_button(
+            "edit-clear-symbolic", "Clear", "Uncheck all tasks"
+        )
         self.clear_sel_btn.set_sensitive(False)
         self.clear_sel_btn.connect("clicked", lambda *_: self.set_all_visible_checked(False, clear_all=True))
 
@@ -1638,18 +1795,24 @@ class TaskKillerWindow(Gtk.Window):
         self.status_label.set_xalign(0.0)
         action_bar.pack_start(self.status_label)
 
-        self.kill_btn = Gtk.Button(label="Kill Task...")
+        self.kill_btn = self._make_icon_button("process-stop-symbolic", "Kill Task...")
         self.kill_btn.get_style_context().add_class("destructive-action")
         self.kill_btn.set_sensitive(False)
         self.kill_btn.connect("clicked", lambda *_: self.confirm_and_kill_selected(tree_kill=False))
 
-        self.kill_tree_btn = Gtk.Button(label="Kill Tree...")
-        self.kill_tree_btn.set_tooltip_text("Terminate selected task(s) and all descendant child processes")
+        self.kill_tree_btn = self._make_icon_button(
+            "edit-delete-symbolic",
+            "Kill Tree...",
+            "Terminate selected task(s) and all descendant child processes",
+        )
         self.kill_tree_btn.set_sensitive(False)
         self.kill_tree_btn.connect("clicked", lambda *_: self.confirm_and_kill_selected(tree_kill=True))
 
-        self.pause_btn = Gtk.Button(label="Pause / Resume")
-        self.pause_btn.set_tooltip_text("Pause (SIGSTOP) or Resume (SIGCONT) selected task(s)")
+        self.pause_btn = self._make_icon_button(
+            "media-playback-pause-symbolic",
+            "Pause",
+            "Pause (SIGSTOP) or Resume (SIGCONT) selected task(s)",
+        )
         self.pause_btn.set_sensitive(False)
         self.pause_btn.connect("clicked", lambda *_: self.toggle_pause_selected())
 
@@ -1665,20 +1828,22 @@ class TaskKillerWindow(Gtk.Window):
     def _sync_optional_panels(self, *_args: object) -> None:
         self.telemetry_box.set_visible(self.show_telemetry)
         self.inspector_box.set_visible(self.show_inspector)
+        self._refresh_install_ui()
 
     def _build_tools_popover(self) -> Gtk.Popover:
         pop = Gtk.Popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_border_width(8)
 
-        def add_item(label: str, cb: object) -> None:
+        def add_item(label: str, cb: object) -> Gtk.ModelButton:
             btn = Gtk.ModelButton(text=label)
             btn.connect("clicked", lambda *_: (pop.popdown(), cb()))
             box.pack_start(btn, False, False, 0)
+            return btn
 
-        add_item("☀ White (Light) Theme", lambda: self.apply_theme("light"))
-        add_item("🌙 Dark Theme", lambda: self.apply_theme("dark"))
-        add_item("⚙ System Theme", lambda: self.apply_theme("system"))
+        add_item("White (Light) Theme", lambda: self.apply_theme("light"))
+        add_item("Dark Theme", lambda: self.apply_theme("dark"))
+        add_item("System Theme", lambda: self.apply_theme("system"))
         box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
         add_item("Toggle Telemetry Bar", self._toggle_telemetry_bar)
         add_item("Toggle Process Inspector (Ctrl+I)", lambda: self.insp_toggle_btn.set_active(not self.show_inspector))
@@ -1686,7 +1851,7 @@ class TaskKillerWindow(Gtk.Window):
         add_item("Export Visible Tasks to CSV...", lambda: self.export_snapshot("csv"))
         add_item("Export Visible Tasks to JSON...", lambda: self.export_snapshot("json"))
         box.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
-        add_item("✨ Features & Shortcuts", self.show_features_dialog)
+        self.menu_install_btn = add_item("Install to App Menu...", self.install_or_uninstall_interactive)
 
         box.show_all()
         pop.add(box)
@@ -2114,13 +2279,15 @@ class TaskKillerWindow(Gtk.Window):
         self.kill_tree_btn.set_sensitive(has_targets)
         self.pause_btn.set_sensitive(has_targets)
 
-        self.kill_btn.set_label(
+        self.kill_btn._btn_label.set_text(
             f"Kill {len(targets)} Tasks..." if len(targets) > 1 else "Kill Task..."
         )
         if has_targets and all(r.state == "T" for r in targets):
-            self.pause_btn.set_label("Resume")
+            self.pause_btn._btn_label.set_text("Resume")
+            self.pause_btn._btn_icon.set_from_icon_name("media-playback-start-symbolic", Gtk.IconSize.BUTTON)
         else:
-            self.pause_btn.set_label("Pause")
+            self.pause_btn._btn_label.set_text("Pause")
+            self.pause_btn._btn_icon.set_from_icon_name("media-playback-pause-symbolic", Gtk.IconSize.BUTTON)
 
         if not targets:
             self.status_label.set_text("Check boxes to select multiple tasks, or click a row")
@@ -2592,66 +2759,6 @@ class TaskKillerWindow(Gtk.Window):
         finally:
             chooser.destroy()
             self.dialog_open = False
-
-    def show_features_dialog(self) -> None:
-        dialog = Gtk.Dialog(
-            title=f"Linux Task Killer v{APP_VERSION} — Features & Shortcuts",
-            transient_for=self,
-            modal=True,
-        )
-        dialog.set_default_size(680, 560)
-        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
-
-        content = dialog.get_content_area()
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        content.pack_start(scrolled, True, True, 0)
-
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        inner.set_border_width(14)
-        scrolled.add(inner)
-
-        hdr = Gtk.Label()
-        hdr.set_markup(
-            f"<b><big>Linux Task Killer v{GLib.markup_escape_text(APP_VERSION)}</big></b>\n"
-            f"<span>Fast, free, unlimited process &amp; app control with mandatory confirmation.</span>"
-        )
-        hdr.set_xalign(0.0)
-        inner.pack_start(hdr, False, False, 4)
-
-        for title, desc in FEATURE_CATEGORIES:
-            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            card.get_style_context().add_class("feature-card")
-            t_lbl = Gtk.Label()
-            t_lbl.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>")
-            t_lbl.set_xalign(0.0)
-            d_lbl = Gtk.Label(label=desc)
-            d_lbl.set_xalign(0.0)
-            d_lbl.set_line_wrap(True)
-            card.pack_start(t_lbl, False, False, 0)
-            card.pack_start(d_lbl, False, False, 0)
-            inner.pack_start(card, False, False, 0)
-
-        sc_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        sc_card.get_style_context().add_class("feature-card")
-        sc_title = Gtk.Label()
-        sc_title.set_markup("<b>Keyboard Shortcuts</b>")
-        sc_title.set_xalign(0.0)
-        sc_card.pack_start(sc_title, False, False, 0)
-        grid = Gtk.Grid(column_spacing=18, row_spacing=4)
-        for idx, (keys, desc) in enumerate(SHORTCUTS_LIST):
-            k_lbl = Gtk.Label()
-            k_lbl.set_markup(f"<tt><b>{GLib.markup_escape_text(keys)}</b></tt>")
-            k_lbl.set_xalign(0.0)
-            v_lbl = Gtk.Label(label=desc)
-            v_lbl.set_xalign(0.0)
-            grid.attach(k_lbl, 0, idx, 1, 1)
-            grid.attach(v_lbl, 1, idx, 1, 1)
-        sc_card.pack_start(grid, False, False, 0)
-        inner.pack_start(sc_card, False, False, 0)
-
-        dialog.show_all()
-        self._run_modal_dialog(dialog)
 
     def _show_error(self, title: str, message: str) -> None:
         dialog = Gtk.MessageDialog(

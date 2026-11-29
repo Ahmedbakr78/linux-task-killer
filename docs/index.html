@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Linux Task Killer v2.0.0 — Fast GUI Task Manager (White &amp; Dark Mode, AppImage &amp; DEB)</title>
-  <meta name="description" content="Blazing-fast Linux GUI Task Killer v2.0.0 with White & Dark themes, pure /proc telemetry, Process Tree, multi-selector checkboxes, Pause/Resume, Renice, Kill Tree, AppImage and DEB.">
+  <title>Linux Task Killer v2.1.0 — Fast GUI Task Manager (White &amp; Dark Mode, AppImage &amp; DEB)</title>
+  <meta name="description" content="Fast installable Linux GUI Task Killer v2.1.0 with White & Dark buttons, pure /proc telemetry, Process Tree, multi-selector checkboxes, Pause/Resume, Renice, Kill Tree, AppImage and DEB.">
   <style>
     :root {
       --bg: #090d16;
@@ -61,11 +61,6 @@
     .nav-links a { color: var(--muted); }
     .nav-links a:hover { color: var(--text); text-decoration: none; }
 
-    .theme-pill {
-      background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border);
-      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
-    }
-
     .hero { padding: 56px 0 32px; text-align: center; }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
@@ -89,7 +84,7 @@
     .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
 
     .install-box {
-      max-width: 760px; margin: 0 auto; background: var(--code-bg); border: 1px solid var(--border);
+      max-width: 780px; margin: 0 auto; background: var(--code-bg); border: 1px solid var(--border);
       border-radius: 12px; display: flex; align-items: center; justify-content: space-between;
       padding: 12px 16px; gap: 12px; text-align: left;
     }
@@ -100,7 +95,6 @@
     .section-title { font-size: 1.75rem; font-weight: 750; margin-bottom: 8px; letter-spacing: -0.02em; }
     .section-sub { color: var(--muted); margin-bottom: 22px; }
 
-    /* Interactive Demo */
     .demo-window {
       background: var(--bg-card); border: 1px solid var(--border);
       border-radius: 14px; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); position: relative;
@@ -111,7 +105,11 @@
       border-bottom: 1px solid var(--border);
     }
     .seg { display: inline-flex; background: var(--bg); border-radius: 8px; padding: 2px; border: 1px solid var(--border); }
-    .seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 11px; border-radius: 6px; font-size: 0.83rem; font-weight: 600; cursor: pointer; }
+    .seg button {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 0; background: transparent; color: var(--muted); padding: 5px 11px; border-radius: 6px;
+      font-size: 0.83rem; font-weight: 600; cursor: pointer;
+    }
     .seg button.active { background: var(--blue); color: #fff; }
     .telemetry-strip {
       background: var(--bg-elevated); padding: 8px 16px; border-bottom: 1px solid var(--border);
@@ -140,6 +138,7 @@
     }
     .demo-footer-left, .demo-footer-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .mini-btn {
+      display: inline-flex; align-items: center; gap: 5px;
       background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
       padding: 5px 11px; border-radius: 7px; font-size: 0.82rem; font-weight: 600; cursor: pointer;
     }
@@ -167,38 +166,41 @@
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a href="#top" class="brand"><span class="brand-dot"></span> Linux Task Killer v2.0.0</a>
+      <a href="#top" class="brand"><span class="brand-dot"></span> Linux Task Killer v2.1.0</a>
       <nav class="nav-links">
         <a href="#demo">Live Preview</a>
         <a href="#features">All Features</a>
-        <a href="#packages">AppImage &amp; DEB</a>
+        <a href="#packages">Install &amp; Packages</a>
         <a href="#diagrams">Diagrams</a>
-        <button class="theme-pill" id="site-theme-btn" onclick="toggleSiteTheme()">☀ White Mode</button>
+        <div class="seg" aria-label="Website Theme">
+          <button id="site-btn-light" onclick="setSiteTheme('light')">White</button>
+          <button id="site-btn-dark" class="active" onclick="setSiteTheme('dark')">Dark</button>
+        </div>
       </nav>
     </div>
   </header>
 
   <main id="top" class="container">
     <section class="hero">
-      <div class="pill">v2.0.0 · White &amp; Dark Themes · Pure /proc Engine · AppImage &amp; DEB</div>
+      <div class="pill">v2.1.0 · White &amp; Dark Buttons · Pure /proc Engine · Installable AppImage &amp; DEB</div>
       <h1>Fastest Linux Task Killer with <span class="gradient-text">White &amp; Dark Modes</span></h1>
       <p class="lead">
         Pure <code>/proc</code> telemetry, Apps / All / Tree views, checkbox multi-selection, Pause &amp; Resume, Renice priority,
-        Kill Process Tree, Process Inspector, CSV/JSON export, and mandatory kill confirmation — shipped as an AppImage, <code>.deb</code>, and standalone <code>.sh</code>.
+        Kill Process Tree, Process Inspector, CSV/JSON export, built-in installation, and mandatory kill confirmation.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download AppImage / DEB (v2.0.0)</a>
+        <a class="btn btn-primary" href="https://github.com/Ahmedbakr78/linux-task-killer/releases/latest" target="_blank" rel="noopener">Download AppImage / DEB (v2.1.0)</a>
         <a class="btn btn-secondary" href="https://github.com/Ahmedbakr78/linux-task-killer" target="_blank" rel="noopener">GitHub Repository</a>
       </div>
       <div class="install-box">
-        <code id="install-cmd">./Linux_Task_Killer-2.0.0-x86_64.AppImage   # or: ./kill-task.sh --theme=light</code>
+        <code id="install-cmd">./Linux_Task_Killer-2.1.0-x86_64.AppImage --install   # or: sudo apt install ./linux-task-killer_2.1.0_all.deb</code>
         <button class="copy-btn" onclick="copyInstall()">Copy</button>
       </div>
     </section>
 
     <section id="demo">
-      <h2 class="section-title">Interactive v2.0.0 Preview (Switch White / Dark Above!)</h2>
-      <p class="section-sub">Test White &amp; Dark themes, Apps / All / Tree modes, quick filters, Pause/Resume, checkboxes, and confirmation dialogs.</p>
+      <h2 class="section-title">Interactive v2.1.0 Preview</h2>
+      <p class="section-sub">Switch between White and Dark theme buttons, Apps / All / Tree views, quick filters, Pause/Resume, checkboxes, and confirmation dialogs.</p>
 
       <div class="demo-window">
         <div class="demo-header">
@@ -207,9 +209,13 @@
             <button id="mode-all" onclick="setDemoMode('all')">All</button>
             <button id="mode-tree" onclick="setDemoMode('tree')">Tree</button>
           </div>
-          <strong id="demo-subtitle">6 apps · 148 user PIDs</strong>
+          <strong id="demo-subtitle">5 apps · 148 user PIDs</strong>
           <div style="display:flex;gap:8px;align-items:center">
-            <button class="mini-btn" onclick="toggleSiteTheme()" id="demo-theme-btn">☀ White / 🌙 Dark</button>
+            <div class="seg">
+              <button id="demo-btn-light" onclick="setSiteTheme('light')">White</button>
+              <button id="demo-btn-dark" class="active" onclick="setSiteTheme('dark')">Dark</button>
+            </div>
+            <button class="btn btn-primary" style="padding:5px 11px;font-size:0.82rem" onclick="demoInstallNotice()">Install</button>
           </div>
         </div>
 
@@ -224,8 +230,8 @@
           <input id="demo-search-input" type="text" placeholder="Search by task, PID, state, cgroup, or command..." oninput="renderDemoTable()">
           <div class="seg">
             <button id="qf-all" class="active" onclick="setQuickFilter('all')">All</button>
-            <button id="qf-cpu" onclick="setQuickFilter('cpu')">CPU ≥5%</button>
-            <button id="qf-ram" onclick="setQuickFilter('ram')">RAM ≥100M</button>
+            <button id="qf-cpu" onclick="setQuickFilter('cpu')">CPU >=5%</button>
+            <button id="qf-ram" onclick="setQuickFilter('ram')">RAM >=100M</button>
             <button id="qf-paused" onclick="setQuickFilter('paused')">Paused</button>
           </div>
         </div>
@@ -255,7 +261,7 @@
             <span class="demo-status" id="demo-status">Check boxes to select multiple tasks</span>
           </div>
           <div class="demo-footer-right">
-            <button class="mini-btn" id="demo-pause-btn" onclick="toggleDemoPause()" disabled>Pause / Resume</button>
+            <button class="mini-btn" id="demo-pause-btn" onclick="toggleDemoPause()" disabled>Pause</button>
             <button class="btn btn-danger" style="padding:6px 14px;font-size:0.86rem" id="demo-kill-btn" onclick="openDemoModal()" disabled>Kill Task...</button>
           </div>
         </div>
@@ -278,39 +284,40 @@
       <h2 class="section-title">Complete Feature List (Free &amp; Unlimited)</h2>
       <p class="section-sub">25 built-in capabilities designed for speed, safety, and full user control.</p>
       <div class="grid-3">
-        <div class="card"><h3>☀ White &amp; 🌙 Dark Themes</h3><p>Full custom GTK 3 CSS stylesheets for crisp White (Light) Mode, Obsidian Dark Mode, or System Theme (`Ctrl+T`), persisted in settings.</p></div>
-        <div class="card"><h3>⚡ Pure /proc Speed Engine</h3><p>Direct `/proc` reads with `(pid, starttime)` metadata caching and flicker-free in-place `TreeStore` updates.</p></div>
-        <div class="card"><h3>📊 Live Telemetry &amp; Sparkline</h3><p>Cairo 36-point CPU graph, RAM &amp; Swap progress indicators, load average, and `1s`–`5s` refresh selector.</p></div>
-        <div class="card"><h3>🌳 Apps, All &amp; Tree Views</h3><p>Cgroup v2 app grouping, flat individual PIDs, and expandable parent-child process trees.</p></div>
-        <div class="card"><h3>☑ Multi-Selector &amp; Quick Filters</h3><p>Checkboxes, Select All visible matches, `Ctrl+A`, `Space`, plus 1-click filters for CPU ≥5%, RAM ≥100M, and Paused/Z.</p></div>
-        <div class="card"><h3>⏸ Pause, Renice &amp; Kill Tree</h3><p>Freeze/resume tasks (`SIGSTOP`/`SIGCONT`), adjust niceness (`-5`..`+19`), or kill entire descendant subtrees.</p></div>
-        <div class="card"><h3>🔍 Inspector &amp; CSV/JSON Export</h3><p>Toggleable Process Inspector (`Ctrl+I`), clipboard copy, Open Executable Folder, and snapshot export.</p></div>
-        <div class="card"><h3>🛡 Mandatory Confirm &amp; Recovery</h3><p>Cancel-first confirmation, core desktop/ancestor warnings, and 1.3s non-zombie Force Kill recovery.</p></div>
-        <div class="card"><h3>🔔 Tray &amp; Zenity Fallback</h3><p>Desktop notifications (`libnotify`), optional `--tray` mode, and `zenity --list --checklist` fallback.</p></div>
+        <div class="card"><h3>White &amp; Dark Icon Buttons</h3><p>Linked White, Dark, and Auto theme buttons in the HeaderBar (`Ctrl+T`) backed by explicit high-contrast GTK 3 CSS.</p></div>
+        <div class="card"><h3>Pure /proc Speed Engine</h3><p>Direct `/proc` reads with `(pid, starttime)` metadata caching and flicker-free in-place `TreeStore` updates.</p></div>
+        <div class="card"><h3>Live Telemetry &amp; Sparkline</h3><p>Cairo 36-point CPU graph, RAM &amp; Swap progress indicators, load average, and `1s`-`5s` refresh selector.</p></div>
+        <div class="card"><h3>Apps, All &amp; Tree Views</h3><p>Cgroup v2 app grouping, flat individual PIDs, and expandable parent-child process trees.</p></div>
+        <div class="card"><h3>Multi-Selector &amp; Quick Filters</h3><p>Checkboxes, Select All visible matches, `Ctrl+A`, `Space`, plus 1-click filters for CPU >=5%, RAM >=100M, and Paused/Z.</p></div>
+        <div class="card"><h3>Pause, Renice &amp; Kill Tree</h3><p>Freeze/resume tasks (`SIGSTOP`/`SIGCONT`), adjust niceness (`-5`..`+19`), or kill entire descendant subtrees.</p></div>
+        <div class="card"><h3>Inspector &amp; CSV/JSON Export</h3><p>Toggleable Process Inspector (`Ctrl+I`), clipboard copy, Open Executable Folder, and snapshot export.</p></div>
+        <div class="card"><h3>Mandatory Confirm &amp; Recovery</h3><p>Cancel-first confirmation, core desktop/ancestor warnings, and 1.3s non-zombie Force Kill recovery.</p></div>
+        <div class="card"><h3>Built-In Installer &amp; Zenity Fallback</h3><p>Install directly from the GUI button, `--install`, `.deb`, or AppImage, plus automatic Zenity checklist fallback.</p></div>
       </div>
     </section>
 
     <section id="packages">
-      <h2 class="section-title">Packages: AppImage, DEB &amp; Flatpak</h2>
-      <p class="section-sub">Why AppImage and `.deb` are ideal over Flatpak for host process management.</p>
+      <h2 class="section-title">Install &amp; Packages: AppImage, DEB &amp; Flatpak</h2>
+      <p class="section-sub">Every user can install Linux Task Killer natively into their system menu and PATH.</p>
       <table class="ref-table">
-        <tr><th>Format</th><th>Artifact</th><th>Notes</th></tr>
-        <tr><td><strong>AppImage (Recommended)</strong></td><td><code>Linux_Task_Killer-2.0.0-x86_64.AppImage</code></td><td>Runs on any Linux distro with full host `/proc` &amp; signaling access; zero installation.</td></tr>
-        <tr><td><strong>Debian / Ubuntu / Zorin</strong></td><td><code>linux-task-killer_2.0.0_all.deb</code></td><td>Native package integrating into `/usr/bin/kill-task` and application menu.</td></tr>
-        <tr><td><strong>Flatpak Manifest</strong></td><td><code>packaging/flatpak/io.github.ahmedbakr78.TaskKiller.yml</code></td><td>Reference manifest (note: Flatpak isolates `/proc` inside a PID namespace).</td></tr>
+        <tr><th>Method</th><th>Artifact / Command</th><th>Details</th></tr>
+        <tr><td><strong>AppImage (Universal)</strong></td><td><code>./Linux_Task_Killer-2.1.0-x86_64.AppImage --install</code></td><td>Runs anywhere with full host `/proc` access; installs binary + desktop menu entry.</td></tr>
+        <tr><td><strong>Debian / Ubuntu / Zorin</strong></td><td><code>sudo apt install ./linux-task-killer_2.1.0_all.deb</code></td><td>Native `.deb` package installing `/usr/bin/kill-task` and menu launcher.</td></tr>
+        <tr><td><strong>Script / GUI Button</strong></td><td><code>./kill-task.sh --install</code></td><td>Works from terminal or via the HeaderBar <strong>Install</strong> button.</td></tr>
+        <tr><td><strong>Flatpak Manifest</strong></td><td><code>packaging/flatpak/io.github.ahmedbakr78.TaskKiller.yml</code></td><td>Reference manifest (AppImage/`.deb` is preferred over sandboxed Flatpak PID namespaces).</td></tr>
       </table>
     </section>
 
     <section id="diagrams">
-      <h2 class="section-title">v2.0.0 Architecture Diagram</h2>
+      <h2 class="section-title">v2.1.0 Architecture Diagram</h2>
       <div class="diagram-card">
         <pre class="mermaid">
 flowchart LR
     Proc["Pure /proc Scanner + (pid,starttime) Cache"] --> Telemetry["CpuSparkline + RAM/Swap Bar"]
     Proc --> Store["Unified Gtk.TreeStore (Apps / All / Tree)"]
-    Theme["White / Dark / System CSS Engine"] --> Store
+    Theme["White / Dark / Auto Buttons"] --> Store
     Store --> Multi["Checkbox Multi-Selector &amp; Quick Filters"]
-    Multi --> Actions["Pause / Renice / Kill / Kill Tree / CSV &amp; JSON"]
+    Multi --> Actions["Pause / Renice / Kill / Kill Tree / CSV &amp; JSON / Install"]
     Actions --> Confirm["Mandatory Modal Confirm (Cancel Default) + 1.3s Survivor Check"]
         </pre>
       </div>
@@ -354,11 +361,16 @@ flowchart LR
     let quickFilter = 'all';
     const demoChecked = new Set();
 
-    function toggleSiteTheme() {
-      const html = document.documentElement;
-      const isDark = html.getAttribute('data-theme') === 'dark';
-      html.setAttribute('data-theme', isDark ? 'light' : 'dark');
-      document.getElementById('site-theme-btn').textContent = isDark ? '🌙 Dark Mode' : '☀ White Mode';
+    function setSiteTheme(mode) {
+      document.documentElement.setAttribute('data-theme', mode);
+      document.getElementById('site-btn-light').classList.toggle('active', mode === 'light');
+      document.getElementById('site-btn-dark').classList.toggle('active', mode === 'dark');
+      document.getElementById('demo-btn-light').classList.toggle('active', mode === 'light');
+      document.getElementById('demo-btn-dark').classList.toggle('active', mode === 'dark');
+    }
+
+    function demoInstallNotice() {
+      document.getElementById('demo-status').textContent = 'Installed to ~/.local/bin/kill-task and Application Menu (preview)';
     }
 
     function copyInstall() {
@@ -483,7 +495,8 @@ flowchart LR
       document.getElementById('demo-status').textContent = `Sent ${sig} to ${targets.length} task(s) (preview mode)`;
     }
 
-    window.toggleSiteTheme = toggleSiteTheme;
+    window.setSiteTheme = setSiteTheme;
+    window.demoInstallNotice = demoInstallNotice;
     window.copyInstall = copyInstall;
     window.setDemoMode = setDemoMode;
     window.setQuickFilter = setQuickFilter;

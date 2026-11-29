@@ -1,14 +1,20 @@
-# Usage & Power Features Guide (v2.0.0)
+# Usage & Power Features Guide (v2.1.0)
 
-This guide covers all controls, views, themes, and power actions in **Linux Task Killer v2.0.0**.
+This guide covers all controls, installation paths, themes, views, and power actions in **Linux Task Killer v2.1.0**.
 
 ---
 
-## 1. Launching Options
+## 1. Installing & Launching
 
 ```bash
-# Default GTK 3 interface (remembers your last settings)
-./kill-task.sh
+# Install to ~/.local/bin/kill-task and desktop application menu
+./kill-task.sh --install
+
+# Or install the AppImage to your menu
+./Linux_Task_Killer-2.1.0-x86_64.AppImage --install
+
+# Or install via native DEB package (Ubuntu / Zorin OS / Debian)
+sudo apt install ./linux-task-killer_2.1.0_all.deb
 
 # Launch directly in White (Light) or Dark Mode
 ./kill-task.sh --theme=light
@@ -19,27 +25,27 @@ This guide covers all controls, views, themes, and power actions in **Linux Task
 ./kill-task.sh --all
 ./kill-task.sh --tree
 
-# Enable optional system tray icon
+# Enable optional system tray icon or force Zenity checklist fallback
 ./kill-task.sh --tray
-
-# Use the Zenity checklist fallback
 ./kill-task.sh --zenity
 ```
 
+You can also click the **Install** button directly in the HeaderBar (when not yet installed) or use **Install to App Menu...** / **Uninstall from App Menu...** inside the menu popover.
+
 ---
 
-## 2. Switching White (Light), Dark & System Themes
+## 2. Switching White, Dark & System Themes
 
-Click the theme button in the HeaderBar (`☀ White` / `🌙 Dark` / `⚙ System`) or press **`Ctrl+T`**, or pick any theme from the `⋮` menu. Your theme preference is saved automatically to `~/.config/linux-task-killer/settings.json`.
+Use the linked **[White | Dark | Auto]** icon buttons in the HeaderBar, press **`Ctrl+T`**, or pick any theme from the menu popover. Your choice persists automatically in `~/.config/linux-task-killer/settings.json`.
 
 ---
 
 ## 3. View Modes & Quick Filters
 
 ### View Switcher
-- **Apps**: Groups multi-process apps (e.g., browsers, IDEs, Flatpaks, Snaps) cleanly into one row with process counts.
+- **Apps**: Groups multi-process apps (browsers, IDEs, Flatpaks, Snaps) cleanly into one row with process counts.
 - **All**: Lists every individual user-owned PID.
-- **Tree**: Displays an expandable parent → child process hierarchy. Typing in the search bar automatically keeps ancestor nodes visible and expands matching branches.
+- **Tree**: Displays an expandable parent-child process hierarchy. Typing in the search bar keeps ancestor nodes visible and expands matching branches.
 
 ### Quick-Filter Chips
 Located beside the search entry:
@@ -64,5 +70,4 @@ Located beside the search entry:
 
 - **Telemetry Strip**: Live 36-point Cairo CPU sparkline, RAM usage bar, Swap readout, and 1m Load Average. Change speed via the HeaderBar selector (`1s`, `2s`, `3s`, `5s`, `Paused`).
 - **Inspector Drawer (`Ctrl+I` or `Inspector` button)**: Displays PPID, PGID, State, Threads, Nice, Uptime, Cgroup Scope, Executable path, and full Command line.
-- **Export (`⋮` Menu)**: Export all currently visible tasks to **CSV** or **JSON**.
-- **Features Showcase (`✨ Features`)**: View all features and keyboard shortcuts right inside the app.
+- **Export (Menu Popover)**: Export all currently visible tasks to **CSV** or **JSON**.

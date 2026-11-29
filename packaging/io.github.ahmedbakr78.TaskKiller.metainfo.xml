@@ -26,6 +26,11 @@
   <url type="homepage">https://ahmedbakr78.github.io/linux-task-killer/</url>
   <url type="vcs-browser">https://github.com/Ahmedbakr78/linux-task-killer</url>
   <releases>
+    <release version="2.1.0" date="2026-11-29">
+      <description>
+        <p>Replaced emoji labels with crisp GTK symbolic icon buttons, added linked White/Dark/Auto theme buttons, removed the Features button, and added built-in --install/--uninstall and GUI Install support.</p>
+      </description>
+    </release>
     <release version="2.0.0" date="2026-11-29">
       <description>
         <p>Major release adding White and Dark themes, pure /proc telemetry engine, Process Tree view, Pause/Resume, Renice, Process Inspector, CSV/JSON export, and AppImage/DEB packaging.</p>

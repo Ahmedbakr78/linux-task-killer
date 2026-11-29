@@ -9,7 +9,7 @@ BUILD_DIR="${ROOT_DIR}/build/appimage"
 APPDIR="${BUILD_DIR}/AppDir"
 TOOLS_DIR="${ROOT_DIR}/build/tools"
 DIST_DIR="${ROOT_DIR}/dist"
-VERSION="2.0.0"
+VERSION="2.1.0"
 OUT_APPIMAGE="${DIST_DIR}/Linux_Task_Killer-${VERSION}-x86_64.AppImage"
 
 rm -rf "$APPDIR"
@@ -39,6 +39,7 @@ fi
 cat > "${APPDIR}/AppRun" <<'EOF'
 #!/usr/bin/env bash
 HERE="$(dirname -- "$(readlink -f -- "$0")")"
+export APPDIR="${HERE}"
 export PATH="${HERE}/usr/bin:${PATH}"
 exec "${HERE}/usr/bin/kill-task" "$@"
 EOF

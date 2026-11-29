@@ -1,4 +1,4 @@
-"""Automated tests for Linux Task Killer v2.0.0 and packaging scripts."""
+"""Automated tests for Linux Task Killer v2.1.0 and packaging scripts."""
 
 import csv
 import json
@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 KILL_SCRIPT = ROOT_DIR / "kill-task.sh"
 INSTALL_SCRIPT = ROOT_DIR / "install.sh"
+EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF\u2300-\u23FF]")
 
 
 def load_embedded_module():
@@ -32,19 +33,90 @@ class ShellAndCliTests(unittest.TestCase):
             res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{script.name}: {res.stderr}")
 
+    def test_no_emojis_in_app_or_docs(self):
+        targets = [
+            KILL_SCRIPT,
+            INSTALL_SCRIPT,
+            ROOT_DIR / "README.md",
+            ROOT_DIR / "CHANGELOG.md",
+            ROOT_DIR / "docs" / "USAGE.md",
+            ROOT_DIR / "docs" / "ARCHITECTURE.md",
+            ROOT_DIR / "docs" / "SAFETY.md",
+            ROOT_DIR / "docs" / "index.html",
+        ]
+        for path in targets:
+            found = EMOJI_RE.findall(path.read_text(encoding="utf-8"))
+            self.assertEqual(found, [], f"Unexpected emojis in {path.name}: {found}")
+
     def test_cli_help_and_version(self):
         res = subprocess.run([str(KILL_SCRIPT), "--help"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("--install", res.stdout)
+        self.assertIn("--uninstall", res.stdout)
         self.assertIn("--theme=MODE", res.stdout)
-        self.assertIn("--tree", res.stdout)
 
         ver = subprocess.run([str(KILL_SCRIPT), "--version"], capture_output=True, text=True)
         self.assertEqual(ver.returncode, 0, ver.stderr)
-        self.assertIn("2.0.0", ver.stdout)
+        self.assertIn("2.1.0", ver.stdout)
 
         inst = subprocess.run([str(INSTALL_SCRIPT), "--help"], capture_output=True, text=True)
         self.assertEqual(inst.returncode, 0, inst.stderr)
         self.assertIn("Usage:", inst.stdout)
+
+    def test_user_install_and_uninstall_in_temp_home(self):
+        with tempfile.TemporaryDirectory() as fake_home:
+            env = os.environ.copy()
+            env["HOME"] = fake_home
+
+            res_in = subprocess.run(
+                [str(KILL_SCRIPT), "--install"],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_in.returncode, 0, res_in.stderr)
+
+            bin_path = Path(fake_home) / ".local" / "bin" / "kill-task"
+            desktop_path = (
+                Path(fake_home)
+                / ".local"
+                / "share"
+                / "applications"
+                / "io.github.ahmedbakr78.TaskKiller.desktop"
+            )
+            icon_path = (
+                Path(fake_home)
+                / ".local"
+                / "share"
+                / "icons"
+                / "hicolor"
+                / "scalable"
+                / "apps"
+                / "io.github.ahmedbakr78.TaskKiller.svg"
+            )
+            self.assertTrue(bin_path.is_file() and os.access(bin_path, os.X_OK))
+            self.assertTrue(desktop_path.is_file())
+            self.assertTrue(icon_path.is_file())
+            self.assertIn(str(bin_path), desktop_path.read_text(encoding="utf-8"))
+
+            if subprocess.run(["which", "desktop-file-validate"], capture_output=True).returncode == 0:
+                val = subprocess.run(
+                    ["desktop-file-validate", str(desktop_path)],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+
+            res_out = subprocess.run(
+                [str(KILL_SCRIPT), "--uninstall"],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_out.returncode, 0, res_out.stderr)
+            self.assertFalse(bin_path.exists())
+            self.assertFalse(desktop_path.exists())
+            self.assertFalse(icon_path.exists())
 
     def test_zenity_awk_formatting(self):
         cmd = (
@@ -113,15 +185,12 @@ class EmbeddedLogicTests(unittest.TestCase):
         self.assertGreater(tel.mem_total_kb, 0)
         self.assertGreater(tel.ncpus, 0)
 
-        # Second sample triggers delta CPU & metadata cache hit path
         procs2, _ = sampler.sample()
         self.assertGreater(len(procs2), 0)
 
-        # Spawn parent + child process to test recursive tree collection
         child_script = "import subprocess, time; c = subprocess.Popen(['sleep', '60']); time.sleep(60)"
         parent = subprocess.Popen(["python3", "-c", child_script])
         try:
-            # Wait briefly until child appears in /proc
             desc = []
             for _ in range(25):
                 procs_now, _ = sampler.sample()
@@ -130,7 +199,7 @@ class EmbeddedLogicTests(unittest.TestCase):
                     break
                 import time
                 time.sleep(0.05)
-            self.assertGreaterEqual(len(desc), 2, "Expected parent and child sleep in descendant tree")
+            self.assertGreaterEqual(len(desc), 2)
             for pid in desc:
                 try:
                     os.kill(pid, signal.SIGKILL)
@@ -162,7 +231,6 @@ class EmbeddedLogicTests(unittest.TestCase):
             p2 = subprocess.Popen(["python3", "-c", "import time; time.sleep(60)"])
             win = None
             try:
-                # Verify both Light (White) and Dark CSS parse without errors
                 for css_bytes in (self.mod["LIGHT_CSS"], self.mod["DARK_CSS"]):
                     prov = Gtk.CssProvider()
                     prov.connect("parsing-error", lambda _p, _s, err: css_errors.append(err.message))
@@ -170,22 +238,24 @@ class EmbeddedLogicTests(unittest.TestCase):
                 self.assertEqual(css_errors, [], f"CSS parsing errors: {css_errors}")
 
                 win = TaskKillerWindow(start_view="all", start_theme="light")
+                self.assertFalse(hasattr(win, "show_features_dialog"))
+                self.assertTrue(hasattr(win, "install_btn"))
                 self.assertEqual(win.theme_mode, "light")
-                self.assertIn("White", win.theme_btn.get_label())
+                self.assertTrue(win.btn_theme_light.get_active())
 
-                win._cycle_theme()
+                win.btn_theme_dark.set_active(True)
                 self.assertEqual(win.theme_mode, "dark")
-                self.assertIn("Dark", win.theme_btn.get_label())
+                self.assertTrue(win.btn_theme_dark.get_active())
 
-                win._cycle_theme()
+                win.btn_theme_system.set_active(True)
                 self.assertEqual(win.theme_mode, "system")
+                self.assertTrue(win.btn_theme_system.get_active())
 
                 k1 = f"pid:{p1.pid}"
                 k2 = f"pid:{p2.pid}"
                 self.assertIn(k1, win.rows_by_key)
                 self.assertIn(k2, win.rows_by_key)
 
-                # Multi-selector toggle via TreeModelSort path
                 it = win.sort_model.get_iter_first()
                 found_path = None
                 while it is not None:
@@ -199,44 +269,36 @@ class EmbeddedLogicTests(unittest.TestCase):
 
                 win._toggle_row_by_key(k2, checked=True)
                 self.assertEqual(win.checked_keys, {k1, k2})
-                self.assertEqual(win.kill_btn.get_label(), "Kill 2 Tasks...")
+                self.assertEqual(win.kill_btn._btn_label.get_text(), "Kill 2 Tasks...")
 
-                # Pause & Resume (SIGSTOP / SIGCONT)
                 win.toggle_pause_selected()
                 win.refresh_tasks()
                 self.assertEqual(win.rows_by_key[k1].state, "T")
-                self.assertEqual(win.pause_btn.get_label(), "Resume")
+                self.assertEqual(win.pause_btn._btn_label.get_text(), "Resume")
 
-                # Quick filter "paused" matches paused task
                 win.qf_buttons["paused"].set_active(True)
                 self.assertIn(k1, win._collect_visible_keys())
                 win.qf_buttons["all"].set_active(True)
 
-                # Resume back to normal
                 win.toggle_pause_selected()
                 win.refresh_tasks()
                 self.assertNotEqual(win.rows_by_key[k1].state, "T")
 
-                # Switch to Tree view and search
                 win.btn_tree.set_active(True)
                 self.assertEqual(win.view_mode, "tree")
                 win.search_entry.set_text("sleep")
                 self.assertIn(k1, win._collect_visible_keys())
                 win.search_entry.set_text("")
 
-                # Export CSV & JSON snapshots
                 csv_path = os.path.join(tmpdir, "snap.csv")
                 json_path = os.path.join(tmpdir, "snap.json")
                 win.export_snapshot("csv", target_path=csv_path)
                 win.export_snapshot("json", target_path=json_path)
                 with open(csv_path, newline="", encoding="utf-8") as fh:
-                    csv_rows = list(csv.reader(fh))
-                self.assertGreater(len(csv_rows), 2)
+                    self.assertGreater(len(list(csv.reader(fh))), 2)
                 with open(json_path, encoding="utf-8") as fh:
-                    json_data = json.load(fh)
-                self.assertGreater(len(json_data), 1)
+                    self.assertGreater(len(json.load(fh)), 1)
 
-                # Clear and select visible filtered rows, then kill both
                 win.set_all_visible_checked(False, clear_all=True)
                 self.assertEqual(len(win.checked_keys), 0)
                 win.search_entry.set_text("sleep")

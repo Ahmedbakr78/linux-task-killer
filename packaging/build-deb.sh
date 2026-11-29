@@ -7,7 +7,7 @@ ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG_DIR="${ROOT_DIR}/packaging"
 BUILD_DIR="${ROOT_DIR}/build/deb"
 DIST_DIR="${ROOT_DIR}/dist"
-VERSION="2.0.0"
+VERSION="2.1.0"
 PKG_NAME="linux-task-killer"
 OUT_DEB="${DIST_DIR}/${PKG_NAME}_${VERSION}_all.deb"
 

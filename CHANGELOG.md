@@ -5,32 +5,22 @@ All notable changes to **Linux Task Killer** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-11-29
+
+### Changed & Added
+- **Clean Icon Buttons (Zero Emojis)**: Replaced all emoji text labels with standard GTK 3 symbolic icon buttons (`weather-clear-symbolic`, `weather-clear-night-symbolic`, `preferences-system-symbolic`, `process-stop-symbolic`, `edit-delete-symbolic`, `media-playback-pause-symbolic`, `media-playback-start-symbolic`, `edit-select-all-symbolic`, `edit-clear-symbolic`, `edit-copy-symbolic`, `folder-open-symbolic`, `system-software-install-symbolic`).
+- **Linked Theme Button Switcher**: Added dedicated `[White | Dark | Auto]` linked buttons directly in the HeaderBar for 1-click theme switching.
+- **Built-in User Installer (`--install` / `--uninstall` & GUI Install Button)**: Added self-installation directly into `kill-task.sh` and the AppImage (plus a HeaderBar **Install** button when not yet installed) to install to `~/.local/bin/kill-task` and create the desktop menu entry (`io.github.ahmedbakr78.TaskKiller.desktop`).
+- **Streamlined HeaderBar**: Removed the Features button from the HeaderBar and tools menu.
+
 ## [2.0.0] - 2026-11-29
 
 ### Added
-- **White (Light) Mode, Obsidian Dark Mode & System Theme**:
-  - Dedicated HeaderBar switcher (`☀ White` / `🌙 Dark` / `⚙ System`) and `Ctrl+T` shortcut with explicit high-contrast GTK 3 CSS stylesheets (`LIGHT_CSS`, `DARK_CSS`) that work cleanly regardless of the desktop's global GTK theme.
-  - CLI `--theme=light|white|dark|system` flag and persistent user config (`~/.config/linux-task-killer/settings.json`).
-- **High-Speed Pure `/proc` Telemetry Engine (`ProcSampler`)**:
-  - Reads `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/uptime`, and `/proc/<pid>/{stat,statm}` directly in Python (~6ms for ~150 user processes) with `(pid, starttime)` caching of static metadata.
-  - Real-time delta CPU %, memory %, thread count, process state (`Running`, `Sleeping`, `Idle`, `Disk I/O`, `Paused`, `Zombie`), and uptime formatting.
-  - Flicker-free in-place `Gtk.TreeStore` row updates (`_sync_flat_store` / `_sync_tree_store`).
-- **Live Telemetry Strip & Cairo CPU Sparkline (`CpuSparkline`)**:
-  - Live CPU usage area sparkline, RAM & Swap progress/readouts, and 1m load average + CPU core count.
-  - Configurable refresh intervals (`1s`, `2s`, `3s`, `5s`, `Paused`).
-- **Hierarchical Process Tree Mode (`--tree`) & Quick Filters**:
-  - Expandable parent-child hierarchy alongside **Apps** and **All** modes.
-  - One-click quick filters: **All**, **CPU >=5%**, **RAM >=100M**, **Paused/Z**.
-- **Power Process Controls & Context Menu**:
-  - **Pause (`SIGSTOP`) / Resume (`SIGCONT`)**, **Kill Process Tree** (`collect_descendant_pids`), **Set Priority (`renice`)** submenu (`-5`, `0`, `+10`, `+19`), **Copy PID**, **Copy Command**, and **Open Executable Folder** (`xdg-open`).
-  - Toggleable **Process Inspector** drawer (`Ctrl+I`) showing PPID, PGID, state, threads, nice, uptime, scope, executable, and command.
-  - **Export Snapshot** to CSV or JSON.
-  - **In-App `✨ Features` Dialog** listing all capabilities and keyboard shortcuts.
-  - Desktop notifications (`Notify 0.7`) and optional system tray mode (`--tray` via `AyatanaAppIndicator3`).
-- **Universal AppImage, DEB & Flatpak Packaging**:
-  - `packaging/build-appimage.sh` producing `Linux_Task_Killer-2.0.0-x86_64.AppImage`.
-  - `packaging/build-deb.sh` producing `linux-task-killer_2.0.0_all.deb`.
-  - AppStream metainfo (`io.github.ahmedbakr78.TaskKiller.metainfo.xml`), desktop entry, SVG icon, and reference Flatpak manifest (`packaging/flatpak/io.github.ahmedbakr78.TaskKiller.yml`).
+- **White (Light) Mode, Obsidian Dark Mode & System Theme**: High-contrast GTK 3 CSS stylesheets (`LIGHT_CSS`, `DARK_CSS`), `--theme=light|white|dark|system`, and persistent config (`~/.config/linux-task-killer/settings.json`).
+- **High-Speed Pure `/proc` Telemetry Engine (`ProcSampler`)**: Direct `/proc` scanning with `(pid, starttime)` metadata caching and flicker-free in-place `Gtk.TreeStore` updates.
+- **Live Telemetry Strip & Cairo CPU Sparkline (`CpuSparkline`)**: Real-time CPU graph, RAM & Swap progress/readouts, 1m load average, and configurable refresh intervals (`1s`, `2s`, `3s`, `5s`, `Paused`).
+- **Hierarchical Process Tree Mode (`--tree`) & Quick Filters**: Expandable parent-child hierarchy and 1-click filters (**All**, **CPU >=5%**, **RAM >=100M**, **Paused/Z**).
+- **Power Process Controls**: **Pause (`SIGSTOP`) / Resume (`SIGCONT`)**, **Kill Process Tree**, **Set Priority (`renice`)**, **Process Inspector**, **CSV / JSON Export**, desktop notifications, optional `--tray` mode, and AppImage/DEB/Flatpak packaging.
 
 ## [1.0.0] - 2026-11-28
 
